@@ -1,0 +1,45 @@
+# Training guide and validation notes
+
+## First session
+
+Pick Technique → Fretting hand → Four quiet landings. Read Execution, listen once, then practice with the click. Try two cycles per take and three clean takes per step. Check that the fingertips stay close, that the two hands arrive together and that idle strings stay quiet. Mark uneven attacks honestly. Stop for tension or discomfort. Follow the musical assignment and write a two-bar response with the same motion.
+
+Technique contains 36 original studies in 12 sequences. The first study isolates a movement, the next adds coordination, and the final one applies it in a phrase. Categories cover fretting, alternate and economy picking, legato, hybrid picking, fingerstyle, sweeping, tapping, thumb work, harmonics, rhythm, expression and combined arrangements. Some secondary skills are variations or assignments within a study. Difficulty is an editorial estimate. Higher shifts preserve closed fingerings. Open strings and harmonic nodes stay fixed.
+
+Use Routines to budget 15, 30, 60 or 90 minutes of rated playing. Change individual stages or save the complete plan. Ranking uses the recent rotation, clean fraction, level and goal, including best tempo relative to starting tempo for speed work. Rest, demonstrations and discarded takes are excluded. History groups records by study and subdivision. Three full self-rated clean takes complete a study. This is a practice milestone, not proof of durable mastery.
+
+### Ear
+
+Each of the 16 topics includes a separate explained example and three selectable stages. First hear the example and sing the relationship. Listen to the hidden test prompt, then identify, tap or reproduce it. Use Instrument challenge where offered for a second perspective. Select Guitar for single-note mic entry, including broken chords. The optional drone is an additional reference. Use headphones. Replay limits apply to the current prompt until grading. Changing stage starts a new prompt.
+
+- Match and retain an anchor. Copy relative pitch. Identify ascending, descending and simultaneous intervals.
+- Sing degrees against home, distinguish major and minor endings and isolate modal colors.
+- Compare triads, sevenths, upper structures and bass inversions. Reconstruct the voicing in register.
+- Hear function and cadence, then progress from choosing a numeral sequence to entering each chord and finally playing the bass.
+- Echo a motif, find a missing attack and transcribe the upper line against accompaniment. Tap rhythms relative to the first onset. Imagine an interval, resolve a leading tone and build a triad around a melody.
+
+The ear review button samples a due concept and seeks a fresh prompt preserving its label. Each method and concept has its own schedule. Full credit doubles the interval from one day to a maximum of 60 days. Partial or incorrect responses return after ten minutes. Retention needs four consecutive successes spanning two UTC days. Two and five consecutive successes in the topic and method raise suggested difficulty. Theory attempts remain separate. Pitch grading uses exact ordered MIDI matches. Rhythm uses relative onsets within 0.17 beats. Compare expected playback with the submitted notes, rhythm or alternative choice. A pitch transcription assesses note order and register, with rhythm trained separately. Instrument mismatches are unscored because detection errors cannot be reliably separated from performance errors. Instrument history therefore overstates success.
+
+### Optional repertoire
+
+Use Technique → Repertoire or Optional songs. Search the 14 recommendations, set preferences, or add a title and artist. Some tags suggest an alternate arrangement. The catalog links to educators and publishers, including [CHON](https://www.sheethappenspublishing.com/products/chon-grow-complete-guitar-transcription) and [Intervals](https://www.sheethappenspublishing.com/products/intervals-the-shape-of-colour-complete-guitar-transcription). No commercial notation or recordings ship with the application.
+
+Choose a file you are authorized to use, a standard six-string track, one to eight complete measures in one meter and a technique. Save and open that passage to use the trainer. Compare with your source. The simplified score omits expressive markings, ties, repeats, independent voices, capos and tempo changes. MusicXML without string assignments uses estimated positions. Avoid alternate tunings. The plain partwise XML path works without a decoder download. Guitar Pro and compressed MusicXML require the hosted worker and online access to the pinned alphaTab module. If decoding fails, export an uncompressed single-voice MusicXML part. Real binary file compatibility remains unverified.
+
+Repertoire settings, titles and normalized passage notation live in browser storage under the active user. They are excluded from cloud sync and the progress export. Keep the original file. Clearing site data removes local passages. Account deletion clears the current device’s shelf. Other devices may still contain local copies. Only passage IDs and performance records enter the event stream.
+
+## Assessment audit
+
+Existing theory lessons retain their IDs. The audit separates the checkable musical task from the independent assignment.
+
+- Fretboard and interval work checks pitch, spelling, position or distance. Unisons and string crossings require touch where the exact string matters.
+- Scales and modes check degree order, tonic context and characteristic changes. Equivalent scale names are excluded from competing choices.
+- Triads and sevenths check stacked thirds, quality, voicing and guide tones. CAGED checks roots in real frames, shared positions and surrounding degrees. Arpeggios include register and string changes.
+- Harmony checks root stacks, functional direction, secondary dominants and parallel borrowing. Upper structures check omissions and semitone resolutions.
+- Voice leading checks actual ordered dyads, contrary motion and inner voices. Composition checks motif transposition, different harmonic roles for a repeated melody and a constrained phrase with multiple valid answers.
+
+These checks sample the stated skills. Free composition, creative quality, physical execution, timbral control and transfer to new contexts require human review. All 36 physical studies and every combined assignment need evaluation by a guitarist. Test starting speeds, picking transitions, muting, reachable shifts and sustained voices on acoustic and electric instruments. Compare performance in unfamiliar keys after a week before drawing conclusions about learning effectiveness.
+
+## Teaching references
+
+Original phrases and fingerings draw on general teaching principles. [Troy Grady on pick escape](https://troygrady.com/reference/escape-motion-reference/) informs string changes. [Premier Guitar on bursts](https://www.premierguitar.com/lessons/beginner/speed-burst-guitar) informs short efforts and rests. [Classical Guitar Corner](https://www.classicalguitarcorner.com/guitar-finger-numbers/) and [Alex de Grassi](https://store.acousticguitar.com/products/alex-de-grassi-fingerstyle-guitar-method-enhancing-the-alternating-bass) inform finger labels and independent bass. [Justin Guitar](https://www.justinguitar.com/guitar-lessons/legato-experiments-mm-012) informs articulation comparisons. [Sweep picking](https://www.premierguitar.com/lessons/cram-session-sweep-picking), [Caitlin Caggiano](https://www.premierguitar.com/videos/caitlin-caggiano) and [Tosin Abasi’s workshop](https://www.guitarworld.com/lessons/tosin-abasi-guitar-technique-workshop) inform separation, pick-and-finger coordination and thumb direction. No source exercises are reproduced.

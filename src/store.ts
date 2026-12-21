@@ -4,6 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { settings, type Entry } from "./progress";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const expiredLink =
+  typeof location !== "undefined" &&
+  [location.hash.slice(1), location.search].some((part) =>
+    new URLSearchParams(part).has("error_code"),
+  );
 export const client = url && key ? createClient<Database>(url, key) : null;
 const read = (k: string): Entry[] => {
   try {
@@ -24,7 +29,9 @@ export const useData = create<{
   email: string;
   rows: Entry[];
   status: string;
+  callback: "recovery" | "expired" | null;
 }>(() => ({
+  callback: expiredLink ? "expired" : null,
   user: "guest",
   email: "",
   rows: read("guest"),
@@ -97,8 +104,12 @@ export async function sync() {
     running = false;
   }
 }
-client?.auth.onAuthStateChange((_, s) => {
+client?.auth.onAuthStateChange((event, s) => {
   const user = s?.user.id || "guest";
+  if (event === "PASSWORD_RECOVERY" && s)
+    useData.setState({ callback: "recovery" });
+  if (event === "SIGNED_OUT" || event === "SIGNED_IN")
+    useData.setState({ callback: null });
   if (
     user !== useData.getState().user ||
     useData.getState().status === "Connecting…"

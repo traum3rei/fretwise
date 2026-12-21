@@ -1,3 +1,5 @@
+import type { EarRecord } from "./ear/course";
+import type { Take, Collection } from "./technique/training";
 import { defaults, type Kind, type Config } from "./exercises";
 import { tunings } from "./theory";
 export const settings = {
@@ -31,6 +33,9 @@ export type Entry = {
   id: string;
   at: number;
   data:
+    | { type: "ear"; value: EarRecord }
+    | { type: "technique"; value: Take }
+    | { type: "routine"; value: Collection }
     | { type: "attempt"; value: Attempt }
     | { type: "settings"; value: Settings }
     | {

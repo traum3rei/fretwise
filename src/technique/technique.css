@@ -1,0 +1,146 @@
+.studio .course h3 {
+  max-width: 100%;
+}
+.studio .course > small {
+  line-height: 1.55;
+}
+.stage {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.stage label {
+  width: min(100%, 360px);
+}
+.trainer fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.trainer details b {
+  color: var(--fg);
+}
+.trainer details p {
+  margin: 8px 0;
+}
+.deck {
+  padding: clamp(12px, 2.4vw, 27px);
+}
+.deck .controls {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 10px 0;
+  z-index: 2;
+}
+.score {
+  position: relative;
+  display: flex;
+  overflow: auto;
+  max-width: 100%;
+  margin-bottom: 14px;
+  background: var(--bg);
+  border-radius: 12px;
+  scrollbar-color: var(--border) transparent;
+}
+.track {
+  display: grid;
+  grid-template-rows: repeat(9, 30px);
+  text-align: center;
+  align-items: center;
+  font-size: 14px;
+  flex-shrink: 0;
+  border-left: 1px dashed var(--border);
+  padding: 9px 0;
+}
+.track b {
+  color: var(--lime);
+}
+.track.pulse {
+  border-left: 1px solid var(--dim);
+}
+.track.boundary {
+  border-left: 3px double var(--dim);
+}
+.track.fixed {
+  width: 53px;
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.track small {
+  font-size: 12px;
+}
+.wire {
+  background: linear-gradient(
+    transparent 48%,
+    var(--dim) 48% 52%,
+    transparent 52%
+  );
+  line-height: 26px;
+  height: 26px;
+}
+.wire strong {
+  background: var(--bg);
+  padding: 2px 6px;
+  font-size: 17px;
+  border-radius: 6px;
+}
+.track[aria-current="true"] {
+  background: color-mix(in srgb, var(--lime) 15%, transparent);
+}
+.track[aria-current="true"] strong {
+  background: #bcf879;
+  color: #142010;
+}
+.trend {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 50px;
+}
+.trend span {
+  width: 7px;
+  border-radius: 3px;
+}
+.report {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 980px) {
+  .deck .controls {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 540px) {
+  .deck .between {
+    gap: 7px;
+  }
+  .deck h2 {
+    font-size: 17px;
+  }
+  .deck small {
+    font-size: 11px;
+  }
+  .track {
+    grid-template-rows: repeat(9, 26px);
+  }
+  .studio .row {
+    gap: 6px;
+  }
+  .studio button {
+    padding-inline: 10px;
+  }
+  .studio .course {
+    padding: 20px;
+  }
+  .trainer .controls button {
+    font-size: 13px;
+  }
+  .trainer summary {
+    padding: 10px 0;
+  }
+  .trend span {
+    width: 4px;
+  }
+}

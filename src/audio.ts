@@ -4,6 +4,11 @@ import type { Frame } from "./dsp";
 import { prefs, useData } from "./store";
 let output: AudioContext | undefined,
   mute = 0;
+export function outputContext() {
+  const ctx = (output ??= new AudioContext());
+  void ctx.resume();
+  return ctx;
+}
 export function play(seq: number[][], beat?: number) {
   const { volume, bpm } = prefs(useData.getState().rows);
   const ctx = (output ??= new AudioContext());
@@ -45,7 +50,7 @@ export function play(seq: number[][], beat?: number) {
 export function useMic(
   enabled: boolean,
   multi: boolean,
-  onNotes?: (m: number[]) => void,
+  onNotes?: (m: number[], firstFrame: number) => void,
 ) {
   const { device, channel, threshold, tolerance, settle } = prefs(
     useData((s) => s.rows),
@@ -108,7 +113,8 @@ export function useMic(
           multi,
           threshold,
         });
-      let previous = "",
+      let firstFrame = 0,
+        previous = "",
         count = 0,
         sent = "",
         quiet = 0;
@@ -136,10 +142,11 @@ export function useMic(
           count = 0;
         }
         count = k === previous ? count + 1 : 1;
+        if (count === 1) firstFrame = performance.now();
         previous = k;
         if (count >= settle && sent !== k) {
           sent = k;
-          callback.current?.(ms);
+          callback.current?.(ms, firstFrame);
         }
       };
     }

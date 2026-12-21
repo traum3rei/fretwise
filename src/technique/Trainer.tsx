@@ -1,0 +1,555 @@
+import { useEffect, useRef, useState } from "react";
+import { add } from "../store";
+import { Board } from "../board";
+import { useMic } from "../audio";
+import { Back, Select, Range, useProfile } from "../common";
+import { timeline, type Study } from "./score";
+import { schedule } from "./transport";
+import {
+  assess,
+  accurate,
+  advance,
+  best,
+  modes,
+  reliable,
+  takes,
+  type Grade,
+  type Hit,
+  type Mode,
+  type Result,
+  type Take,
+} from "./training";
+import { Tab } from "./Tab";
+import { families } from "./library";
+
+export function Trainer({
+  study,
+  back,
+  minutes,
+  next,
+}: {
+  study: Study;
+  back: () => void;
+  minutes?: number;
+  next?: () => void;
+}) {
+  const { s, t, rows } = useProfile();
+  const [session] = useState(() => crypto.randomUUID());
+  const [state, set] = useState({
+    bpm: study.bpm,
+    wins: 0,
+    errors: 0,
+    round: 0,
+  });
+  const [target, goal] = useState(Math.min(180, study.bpm + 40)),
+    [division, divide] = useState(study.sub),
+    [shift, move] = useState(0);
+  const [first, from] = useState(0),
+    [last, to] = useState(study.bars.length - 1);
+  const [needed, requireWins] = useState(3),
+    [increment, inc] = useState(3),
+    [mode, choose] = useState<Mode>("Ladder");
+  const [count, countIn] = useState(4),
+    [rest, pause] = useState(2),
+    [click, met] = useState(true),
+    [accent, strong] = useState(true);
+  const [show, neck] = useState(false),
+    [loop, repeat] = useState(true),
+    [mic, listen] = useState(false),
+    [latency, offset] = useState(100),
+    [handsFree, auto] = useState(false);
+  const [phase, stage] = useState<
+    "idle" | "listen" | "play" | "rate" | "break"
+  >("idle");
+  const [index, highlight] = useState(-1),
+    [cue, prompt] = useState(""),
+    [result, report] = useState<Result>(),
+    [seconds, time] = useState(0);
+  const hits = useRef<Hit[]>([]),
+    transport = useRef<ReturnType<typeof schedule> | null>(null);
+  const animation = useRef(0),
+    demo = useRef(false),
+    until = useRef(0),
+    attemptStart = useRef(0);
+  const recent = takes(rows),
+    mine = recent.filter((x) => x.id === study.id && x.division === division);
+  const sessionTakes = recent.filter((x) => x.session === session);
+  const slow = mode === "Contrast" && state.round % 2 === 0;
+  const bpm = slow ? Math.max(30, Math.round(state.bpm * 0.7)) : state.bpm;
+  const plan = timeline(study, bpm, division, first, last, shift);
+  const burst = mode === "Burst";
+  const [repeats, repeatCount] = useState(1);
+  const [endurance, build] = useState(0);
+  useEffect(() => {
+    build(0);
+    set((old) => ({ ...old, wins: 0, round: 0, errors: 0 }));
+  }, [first, last, division, shift, mode, repeats]);
+  const cycles =
+    mode === "Endurance"
+      ? Math.min(8, 2 + Math.floor(endurance / needed))
+      : burst
+        ? 1
+        : repeats;
+  const length = burst ? Math.min(plan.duration, 2 * plan.beat) : plan.duration;
+  const events = Array.from({ length: cycles }, (_, k) =>
+    plan.events
+      .filter((e) => e.ms < length - 0.1)
+      .map((e) => ({
+        ...e,
+        ms: e.ms + k * length,
+        length: Math.min(e.length, length - e.ms),
+      })),
+  ).flat();
+  const duration = length * cycles;
+  const nps =
+    (events.reduce(
+      (a, x) => a + (x.event.kind === "strike" ? x.event.notes.length : 0),
+      0,
+    ) *
+      1000) /
+    duration;
+  const poly = events.some((x) => x.event.notes.length > 1);
+  const eligible = reliable(events, plan.step);
+  const activeMic = mic && eligible && phase !== "listen";
+  const { frame, error } = useMic(activeMic, poly, (notes, stamp) => {
+    const tr = transport.current;
+    if (!tr || demo.current) return;
+    const ms = tr.elapsed() - (performance.now() - stamp);
+    if (ms >= latency - 180 && ms < duration + latency + 180)
+      hits.current.push({ notes, ms });
+  });
+  const signal = useRef(false);
+  signal.current = !!frame && !error;
+  const wrong =
+    s.tuning !== study.tuning ||
+    events.some((e) =>
+      e.event.notes.some(
+        (n) => n.f > s.frets || ("KA".includes(n.hand) && n.f + 12 > s.frets),
+      ),
+    );
+  const locked = phase !== "idle";
+  const played = sessionTakes.reduce((a, x) => a + x.ms, 0);
+  const countLabel = (study.meter[0] * study.sub) / division;
+  const delta = mode === "Burst" ? Math.max(3, rest) : rest;
+  function silence() {
+    cancelAnimationFrame(animation.current);
+    transport.current?.stop();
+    transport.current = null;
+  }
+  function stop() {
+    silence();
+    stage("idle");
+    highlight(-1);
+    prompt("");
+  }
+  useEffect(() => () => silence(), []);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden && phase !== "rate") stop();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [phase]);
+  function rate(grade: Grade, r = result) {
+    const take: Take = {
+      id: study.id,
+      group: study.group,
+      bpm,
+      division,
+      nps,
+      ms: duration,
+      grade,
+      shift,
+      first,
+      last,
+      full: !burst && first === 0 && last === study.bars.length - 1,
+      session,
+      result: r,
+    };
+    add({ type: "technique", value: take });
+    const updated = advance(state, grade, mode, target, increment, needed);
+    set(updated);
+    if (grade === "clean" || grade === "audio") build((n) => n + 1);
+    if (
+      !loop ||
+      grade === "tense" ||
+      grade === "uncertain" ||
+      (minutes && played + duration >= minutes * 60000)
+    ) {
+      stop();
+      return;
+    }
+    until.current = performance.now() + delta * 1000;
+    stage("break");
+  }
+  function begin(guide: boolean) {
+    silence();
+    demo.current = guide;
+    hits.current = [];
+    report(undefined);
+    let tr: ReturnType<typeof schedule>;
+    try {
+      tr = schedule(
+        { ...plan, events, duration },
+        guide,
+        count,
+        click,
+        accent,
+        s.volume,
+      );
+    } catch {
+      prompt("Playback unavailable. Check your audio settings.");
+      return;
+    }
+    transport.current = tr;
+    stage(guide ? "listen" : "play");
+    attemptStart.current = performance.now();
+    function tick() {
+      const ms = tr.elapsed();
+      if (ms < 0) {
+        prompt("Count in · " + Math.ceil(-ms / plan.beat));
+        highlight(-1);
+      } else if (ms < duration) {
+        const i = events.findLastIndex((e) => e.ms <= ms);
+        highlight(i % (events.length / cycles));
+        prompt(
+          (guide ? "Listen" : "Play") +
+            " · " +
+            (Math.floor(ms / length) + 1) +
+            " / " +
+            cycles,
+        );
+      } else if (!guide && activeMic && ms < duration + latency + 300) {
+        prompt("Checking…");
+      } else {
+        silence();
+        highlight(-1);
+        prompt("");
+        if (guide) {
+          stage("idle");
+          return;
+        }
+        const r =
+          activeMic && signal.current
+            ? assess(events, hits.current, latency, plan.step)
+            : undefined;
+        report(r);
+        if (r && handsFree && accurate(r, plan.step)) {
+          rate("audio", r);
+          return;
+        }
+        stage("rate");
+        return;
+      }
+      animation.current = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+  useEffect(() => {
+    if (phase !== "break") return;
+    const id = setInterval(() => {
+      const left = until.current - performance.now();
+      if (left <= 0) {
+        clearInterval(id);
+        begin(false);
+      } else time(Math.ceil(left / 1000));
+    }, 100);
+    return () => clearInterval(id);
+  }, [phase]);
+  const positions =
+    events[index]?.event.notes.map((n) => n.s + "-" + n.f) ?? [];
+  return (
+    <div className="trainer">
+      <div className="between">
+        <Back
+          go={back}
+          title={study.id.startsWith("clip-") ? "Repertoire" : "Technique"}
+        />
+        <small>
+          {families[study.group]} · Level {study.level}
+        </small>
+      </div>
+      <h1>{study.title}</h1>
+      <p>{study.skill}</p>
+      <details>
+        <summary>Execution & musical application</summary>
+        {Object.entries({
+          Prerequisite: study.requires,
+          Mechanics: study.why,
+          "Watch for": study.mistake,
+          "Clean take": study.clean,
+          Easier: study.easy,
+          Harder: study.hard,
+          Application: study.apply,
+        }).map(([label, v]) => (
+          <p key={label}>
+            <b>{label}</b> {v}
+          </p>
+        ))}
+      </details>
+      {minutes && (
+        <div className="between">
+          <b>
+            Routine · {(played / 60000).toFixed(1)} / {minutes} min played
+          </b>
+          <button onClick={next}>Next stage →</button>
+        </div>
+      )}
+      <div className="panel deck">
+        <div className="between">
+          {[
+            [bpm, "BPM"],
+            [target, "Target"],
+            [nps.toFixed(2), "Notes/s"],
+            [best(mine) || "—", "Best BPM"],
+            [sessionTakes.length, "Takes"],
+          ].map(([value, label]) => (
+            <div key={label}>
+              <h2>{value}</h2>
+              <small>{label}</small>
+            </div>
+          ))}
+        </div>
+        <div className="between">
+          <b>
+            {countLabel}/{study.meter[1]} · {division} per click
+          </b>
+          <span role="status">
+            {phase === "break"
+              ? "Rest · " + seconds + "s"
+              : cue || state.wins + " / " + needed + " steady"}
+          </span>
+        </div>
+        <Tab
+          events={events.slice(0, events.length / cycles)}
+          index={index}
+          division={division}
+        />
+        {show && <Board t={t} hi={s.frets} selected={positions} only />}
+        <div className="controls row">
+          {phase === "idle" ? (
+            <>
+              <button
+                className="primary"
+                disabled={wrong}
+                onClick={() => begin(false)}
+              >
+                Practice
+              </button>
+              <button onClick={() => begin(true)}>Listen</button>
+            </>
+          ) : (
+            <button onClick={stop}>
+              {phase === "rate" ? "Discard" : "Stop"}
+            </button>
+          )}
+          {phase === "rate" && (
+            <>
+              <button className="primary" onClick={() => rate("clean")}>
+                Clean & relaxed
+              </button>
+              <button onClick={() => rate("uneven")}>Uneven</button>
+              <button onClick={() => rate("tense")}>Tense · rest</button>
+              {mic && (
+                <button onClick={() => rate("uncertain")}>Uncertain</button>
+              )}
+            </>
+          )}
+        </div>
+        {wrong && (
+          <p>
+            Use standard tuning and enough frets for this study. Listening
+            remains available.
+          </p>
+        )}
+        {phase === "rate" && (
+          <p>{study.clean} Rate both hands yourself. Stop if anything hurts.</p>
+        )}
+        {result && (
+          <div className="report">
+            <b>
+              {result.uncertain
+                ? "Uncertain signal"
+                : result.correct + " / " + result.expected + " exact attacks"}
+            </b>
+            <p>
+              {result.missed} missed · {result.wrong} incorrect · {result.extra}{" "}
+              extra{" "}
+              {result.chords > 0 &&
+                " · " + result.chordsRight + "/" + result.chords + " chords"}
+            </p>
+            {!result.uncertain && (
+              <>
+                <p>
+                  {Math.abs(result.bias)} ms{" "}
+                  {result.bias < 0 ? "early" : "late"} ·{" "}
+                  {Math.round((Math.abs(result.bias) / plan.step) * 100)}% of a
+                  slot · {result.jitter} ms spread · {result.drift} ms drift
+                </p>
+                <small>
+                  Offsets in ms ·{" "}
+                  {result.offsets
+                    .map((x) => (x === null ? "–" : x > 0 ? "+" + x : x))
+                    .join(" / ")}
+                </small>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {study.id.startsWith("clip-") && (
+        <p>
+          Passage history ·{" "}
+          {mine.filter((x) => x.full && x.grade === "clean").length} full clean
+          takes · {(mine.reduce((sum, x) => sum + x.ms, 0) / 60000).toFixed(1)}{" "}
+          min at this subdivision
+        </p>
+      )}
+      <fieldset disabled={locked}>
+        <div className="fields">
+          <Select
+            name="Speed plan"
+            values={modes}
+            value={mode}
+            set={(x) => {
+              choose(x);
+              set({ ...state, wins: 0, errors: 0, round: 0 });
+            }}
+          />
+          <Range
+            name="Working BPM"
+            min={30}
+            max={240}
+            value={state.bpm}
+            set={(bpm) => {
+              goal(Math.max(target, bpm));
+              set({ bpm, errors: 0, wins: 0, round: 0 });
+            }}
+          />
+          <Range
+            name="Target BPM"
+            min={state.bpm}
+            max={240}
+            value={target}
+            set={goal}
+          />
+          <Select
+            name="Notes per click"
+            values={study.divisions}
+            value={division}
+            set={divide}
+          />
+          <Select
+            name="From measure"
+            values={study.bars.map((_, i) => i + 1)}
+            value={first + 1}
+            set={(v) => {
+              from(v - 1);
+              to(Math.max(last, v - 1));
+            }}
+          />
+          <Select
+            name="Through measure"
+            values={study.bars.map((_, i) => i + 1).slice(first)}
+            value={last + 1}
+            set={(v) => to(v - 1)}
+          />
+          {study.shifts.length > 1 && (
+            <Select
+              name="Shift up by frets"
+              values={study.shifts}
+              value={shift}
+              set={move}
+            />
+          )}
+          <Range name="Step BPM" min={1} max={12} value={increment} set={inc} />
+          <Range
+            name="Clean takes to advance"
+            min={1}
+            max={8}
+            value={needed}
+            set={requireWins}
+          />
+          {mode !== "Endurance" && !burst && (
+            <Select
+              name="Cycles per take"
+              values={[1, 2, 4, 8]}
+              value={repeats}
+              set={repeatCount}
+            />
+          )}
+          <Select
+            name="Count-in clicks"
+            value={count}
+            values={[0, 2, 4, 8]}
+            set={countIn}
+          />
+          <Range
+            name="Rest seconds"
+            min={0}
+            max={30}
+            value={rest}
+            set={pause}
+          />
+        </div>
+        <div className="row">
+          {(
+            [
+              ["Loop", loop, repeat],
+              ["Click", click, met],
+              ["Accent", accent, strong],
+              ["Fretboard", show, neck],
+              ["Microphone", mic, listen],
+            ] as const
+          ).map(([v, on, toggle]) => (
+            <button key={v} aria-pressed={on} onClick={() => toggle(!on)}>
+              {v}
+            </button>
+          ))}
+        </div>
+        {mic && eligible && (
+          <>
+            <Range
+              name="Latency correction (ms)"
+              min={0}
+              max={500}
+              step={5}
+              value={latency}
+              set={offset}
+            />
+            <button aria-pressed={handsFree} onClick={() => auto(!handsFree)}>
+              Hands-free audio progression
+            </button>
+          </>
+        )}
+      </fieldset>
+      <p>
+        {
+          {
+            Ladder:
+              "Advance after the selected number of steady takes. Two uneven ratings reduce tempo.",
+            Manual: "Set tempo yourself between takes.",
+            Burst:
+              "Play the opening two clicks, then rest for at least three seconds.",
+            Contrast: "Alternate 70% speed with full working tempo.",
+            Endurance: "Start with two cycles and build to eight per take.",
+          }[mode]
+        }{" "}
+        Only full, self-rated clean takes set records.
+      </p>
+      {mic && (
+        <p>
+          {!eligible
+            ? "Use manual ratings at this speed or for this articulation."
+            : error ||
+              (!frame
+                ? "Waiting for microphone…"
+                : (poly ? "Chord" : "Single-note") +
+                  " input · " +
+                  frame.tones.length +
+                  " pitches. Use headphones. Match the click on a slow drill and adjust correction by the reported offset. Audio checks pitches and timing only.")}
+        </p>
+      )}
+    </div>
+  );
+}

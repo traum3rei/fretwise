@@ -1,12 +1,16 @@
 # Fretwise project status
 
-Updated 2026-12-21. Repository [traum3rei/fretwise](https://github.com/traum3rei/fretwise). Last verified remote base c662bdb.
+Updated 2026-12-21. Repository [traum3rei/fretwise](https://github.com/traum3rei/fretwise). Last verified remote base 0c81ac2.
 
 ## Current work
 
-Email code authentication is implemented in Settings. Both local email templates display the Supabase Token. Simulated new and existing account flows passed. The hosted Auth API was unreachable. Apply the two templates in EMAIL_OTP.md before live verification and coordinate with release of the frontend. Test delivery, iOS AutoFill and relaunch on an installed device.
+Technique, Ear, Repertoire and revised lesson checks are implemented locally. Apply 202612210002_technique.sql before hosted use. The GitHub integration denied tree creation with HTTP 403. Local Git metadata is read-only. Remote main still points to 0c81ac2.
 
-No open agent-task issues were returned at the last check. The project instructions and label bootstrap workflow are prepared locally. GitHub rejected tree and file writes with HTTP 403. Local Git metadata was read-only and shell Git could not resolve github.com. Remote publication and creation of the six labels are unverified. Local work was committed in a separate clone to preserve the original checkout and unrelated changes.
+See [training](TRAINING.md) for 36 original studies, 16 listening topics, 14 optional song recommendations and limitations. Real Guitar Pro decoding, physical playability, teaching effectiveness, latency calibration and live progress synchronization need evaluation.
+
+Password sign-in, verified registration, confirmation resend, recovery and signed-in password setup are implemented. The SDK tests use simulated responses. Verify the default hosted templates and confirmation settings using AUTHENTICATION.md. Built-in email delivery is limited to team addresses. Physical iOS sign-in and live Supabase tests remain outstanding.
+
+No open agent-task issues were returned at the last check. The collaboration instructions and workflow are present on main. Verify remote publication of the password change separately.
 
 ## Implemented
 
@@ -17,7 +21,7 @@ No open agent-task issues were returned at the last check. The project instructi
 
 ## Verification
 
-70 Vitest tests passed across four files. The new tests check E2 and silence at 8, 12, 16, 44.1, 48 and 96 kHz and a same-window rate change. Strict production build, standalone generation and standalone DOM smoke check passed. The smoke check rendered 12 courses and 150 positions. See VERIFICATION.md for synthetic benchmarks. No browser, device, cloud or deployment result can be inferred from these tests.
+128 Vitest tests passed across five files. DSP tests check E2 and silence at 8, 12, 16, 44.1, 48 and 96 kHz and a same-window rate change. Strict production build, standalone generation and standalone DOM smoke check passed. The smoke check rendered 12 theory courses, 150 positions, 12 technique categories and 16 listening topics. See VERIFICATION.md for synthetic benchmarks. No browser, device, cloud or deployment result can be inferred from these tests.
 
 ## Known issues and limitations
 

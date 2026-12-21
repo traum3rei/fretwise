@@ -2,6 +2,8 @@
 
 An original guitar theory studio for players who already read tablature. Open **Fretwise.html** in a desktop browser for a guest session with touch, keyboard and synthesized playback. The standalone file has no cloud connection, microphone or installation support. Browser file storage can be temporary. Export important work in Settings.
 
+See the [training guide](TRAINING.md) for Technique, Ear, optional repertoire imports, assessment scope and teaching references.
+
 ## Development
 
 Use Node 24 and npm. On a clean machine run the following in the project directory.
@@ -29,7 +31,7 @@ The build produces dist. The standalone command regenerates the separate single-
 ## Supabase setup
 
 1. Create a Supabase project on PostgreSQL 15 or newer. Enable email authentication. Add the exact localhost and production origins to Authentication redirect URLs and set the production Site URL.
-2. Run [the migration](supabase/migrations/202612210001_learning.sql) once in the SQL editor. Alternatively use the Supabase CLI in this directory.
+2. Run [learning](supabase/migrations/202612210001_learning.sql) followed by [training](supabase/migrations/202612210002_technique.sql) once each, skipping migrations already applied, in the SQL editor. Alternatively use the Supabase CLI in this directory.
 
 ```sh
 supabase init # only if there is no local Supabase configuration
@@ -40,7 +42,7 @@ supabase gen types typescript --linked --schema public > supabase/generated.ts
 cp .env.example .env.local
 ```
 
-3. Set VITE_SUPABASE_URL to the project URL and VITE_SUPABASE_PUBLISHABLE_KEY to the **publishable** browser key. Never include a secret or service-role key. Restart Vite. Follow [the email OTP setup](EMAIL_OTP.md) to configure both hosted templates. In Settings request a code, then enter it directly in Fretwise. Guest and account histories are separate.
+3. Set VITE_SUPABASE_URL to the project URL and VITE_SUPABASE_PUBLISHABLE_KEY to the **publishable** browser key. Never include a secret or service-role key. Restart Vite. Follow [the password authentication setup](AUTHENTICATION.md). Keep email confirmation enabled and use the standard templates. Signed-in users can set a password under Settings → Account. The built-in mailer limits confirmation and recovery to project team addresses. Guest and account histories are separate.
 4. Compare the generated schema to src/database.types.ts. The latter is a hand-written contract for the table and RPC the client uses, with narrower event payloads. CLI generation against a live database remains unverified.
 5. On an isolated test project run [tests/security.sql](tests/security.sql) as the migration owner. It creates two temporary test identities inside a rolled-back transaction. Test two actual sign-ins as well. See [verification](VERIFICATION.md).
 

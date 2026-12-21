@@ -55,3 +55,26 @@ test("no page overflow and device failure fallback", async ({ page }) => {
   const res = await page.request.get("/manifest.webmanifest");
   expect((await res.json()).display).toBe("standalone");
 });
+test("training tabs scroll within the player and ear choices stay hidden", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Technique", exact: true }).click();
+  await page.locator(".studio .course").first().click();
+  await page.locator(".studio .strip").first().click();
+  await expect(page.locator(".score")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Ear", exact: true }).click();
+  await page
+    .locator(".strip")
+    .filter({ hasText: "Intervals in motion" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Listen", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Major 2nd" })).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { EmailOtp } from "./email-otp";
+import { PasswordAuth } from "./password-auth";
 import { useEffect, useState } from "react";
 import { add, client, sync } from "./store";
 import { type Settings } from "./progress";
@@ -170,13 +170,18 @@ export function SettingsView() {
         <p>
           {email || "Guest • progress stays in this browser"} · {status}
         </p>
-        {client && user === "guest" ? (
-          <EmailOtp auth={client.auth} />
-        ) : client ? (
-          <div className="row">
-            <button onClick={() => sync()}>Sync now</button>
-            <button onClick={() => client?.auth.signOut()}>Sign out</button>
-          </div>
+        {client ? (
+          <>
+            {status !== "Connecting…" && (
+              <PasswordAuth key={user} auth={client.auth} />
+            )}
+            {user !== "guest" && (
+              <div className="row">
+                <button onClick={() => sync()}>Sync now</button>
+                <button onClick={() => client?.auth.signOut()}>Sign out</button>
+              </div>
+            )}
+          </>
         ) : (
           <small>Cloud sign-in requires Supabase configuration.</small>
         )}
@@ -197,8 +202,8 @@ export function SettingsView() {
               if (
                 !confirm(
                   user === "guest"
-                    ? "Erase all guest progress?"
-                    : "Permanently delete account and progress?",
+                    ? "Erase guest progress and local repertoire?"
+                    : "Permanently delete account, progress and this device’s repertoire?",
                 )
               )
                 return;
@@ -209,6 +214,7 @@ export function SettingsView() {
                 localStorage.removeItem("pending-" + user);
                 await client!.auth.signOut({ scope: "local" });
               }
+              localStorage.removeItem("fretwise.shelf." + user);
               location.reload();
             }}
           >

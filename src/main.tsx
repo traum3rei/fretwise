@@ -16,6 +16,8 @@ import {
   Check,
   UserRound,
   Layers3,
+  Ear as EarIcon,
+  Guitar as GuitarIcon,
 } from "lucide-react";
 import { courses } from "./curriculum";
 import { Art, Guitar, colors } from "./art";
@@ -28,20 +30,33 @@ import { board, note } from "./theory";
 import { play } from "./audio";
 import "./style.css";
 const Tools = lazy(() => import("./tools"));
-const nav = ["Learn", "Practice", "Review", "Explore", "Progress", "Settings"];
+const Ear = lazy(() => import("./ear/Ear"));
+const Repertoire = lazy(() => import("./repertoire/Repertoire"));
+const Technique = lazy(() => import("./technique/Technique"));
+const nav = [
+  "Learn",
+  "Practice",
+  "Review",
+  "Explore",
+  "Progress",
+  "Technique",
+  "Ear",
+];
 const icons = [
   BookOpen,
   AudioLines,
   RotateCcw,
   Compass,
   ChartNoAxesColumn,
-  Settings2,
+  GuitarIcon,
+  EarIcon,
 ];
 const num = (i: number) => String(i + 1).padStart(2, "0");
 function App() {
-  const { s, t, rows, user, status } = useProfile(),
+  const { s, t, rows, user, status, callback } = useProfile(),
     past = history(rows),
     done = (id: string) => completed(past, id);
+  const [link, focus] = useState(-1);
   const [page, set] = useState(0),
     [ci, course] = useState(-1),
     [li, lesson] = useState(-1),
@@ -62,7 +77,8 @@ function App() {
   const count = (i: number) =>
     courses[i].lessons.filter((x) => done(x.id)).length;
   const due = review(past).filter((v) => v.due <= Date.now()).length;
-  function go(i: number) {
+  function go(i: number, subject = -1) {
+    focus(subject);
     set(i);
     course(-1);
     lesson(-1);
@@ -77,6 +93,9 @@ function App() {
   useEffect(() => {
     start(undefined);
   }, [user]);
+  useEffect(() => {
+    if (callback) go(5);
+  }, [callback]);
   const [sound, setSound] = useState<number[]>([]);
   const positions = board(t, 0, s.frets);
   const mapped = (a: number[]) => {
@@ -102,13 +121,16 @@ function App() {
             Fretwise
           </button>
           <nav>
-            {nav.slice(0, 5).map((v, i) => {
+            {[0, 5, 6, 1, 2, 3, 4].map((i) => {
+              const v = nav[i];
               const Icon = icons[i];
               return (
                 <button
                   key={v}
-                  onClick={() => go(i)}
-                  aria-current={page === i ? "page" : undefined}
+                  onClick={() => go(i >= 5 ? i + 1 : i)}
+                  aria-current={
+                    page === (i >= 5 ? i + 1 : i) ? "page" : undefined
+                  }
                 >
                   <Icon size={18} />
                   {v}
@@ -149,7 +171,24 @@ function App() {
           />
         ) : page !== 0 ? (
           <Suspense fallback={<p>Loading…</p>}>
-            <Tools page={page} start={start} go={go} />
+            {page === 8 ? (
+              <Repertoire
+                key={user}
+                initial={link}
+                practice={(i) => go(6, i)}
+              />
+            ) : page === 7 ? (
+              <Ear key={user} initial={link} />
+            ) : page === 6 ? (
+              <Technique
+                key={user}
+                initial={link}
+                songs={(i) => go(8, i)}
+                ear={(i) => go(7, i)}
+              />
+            ) : (
+              <Tools page={page} start={start} go={go} />
+            )}
           </Suspense>
         ) : ci < 0 ? (
           <>
@@ -321,6 +360,22 @@ function App() {
                 }
                 only
               />
+              <div className="row">
+                <button
+                  onClick={() =>
+                    go(7, [0, 2, 3, 6, 9, 7, 13, 10, 5, 8, 12, 15][ci])
+                  }
+                >
+                  Train this by ear
+                </button>
+                <button
+                  onClick={() =>
+                    go(6, [0, 1, 2, 5, 3, 4, 5, 3, 2, 11, 4, 11][ci])
+                  }
+                >
+                  Related technique
+                </button>
+              </div>
               <h3>On your guitar</h3>
               <p>{l.task}</p>
               <div className="row">

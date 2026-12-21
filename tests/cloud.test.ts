@@ -56,6 +56,47 @@ it("queues writes, retries with the original id, restores remote entries and sep
   expect(mock.push.mock.calls[0][0][0].owner).toBe("alice");
   expect(useData.getState().rows).toHaveLength(2);
   expect(store.get("pending-alice")).toBe("[]");
+  add({
+    type: "ear",
+    value: {
+      unit: 2,
+      seed: 77,
+      level: 2,
+      method: "recognition",
+      score: 1,
+      ms: 4500,
+      label: "Perfect 5th",
+      reproduce: false,
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  add({
+    type: "technique",
+    value: {
+      id: "gears",
+      group: 9,
+      bpm: 75,
+      division: 4,
+      nps: 3,
+      ms: 8000,
+      grade: "clean",
+      full: true,
+      shift: 0,
+      first: 0,
+      last: 1,
+      session: "test",
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(
+    mock.push.mock.calls
+      .slice(-2)
+      .map(([batch]) => [batch[0].owner, batch[0].data.type]),
+  ).toEqual([
+    ["alice", "ear"],
+    ["alice", "technique"],
+  ]);
+  expect(store.get("pending-alice")).toBe("[]");
   sign("SIGNED_IN", { user: { id: "bob" } });
   expect(useData.getState().rows).toEqual([]);
   sign("SIGNED_OUT", null);

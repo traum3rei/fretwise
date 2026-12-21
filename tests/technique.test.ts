@@ -1,0 +1,389 @@
+import { it, expect, vi } from "vitest";
+import { lessons, families } from "../src/technique/library";
+import { measures, timeline, variation } from "../src/technique/score";
+import {
+  assess,
+  advance,
+  best,
+  takes,
+  complete,
+  routine,
+  reliable,
+  accurate,
+  type Take,
+} from "../src/technique/training";
+import { history, type Entry } from "../src/progress";
+import {
+  demonstration,
+  challenge,
+  credit,
+  earHistory,
+  recall,
+  course,
+} from "../src/ear/course";
+import { songs } from "../src/repertoire/songs";
+import { musicXml, passage, fromAlpha } from "../src/repertoire/import";
+import { courses } from "../src/curriculum";
+import { check, generate, defaults } from "../src/exercises";
+import { tunings } from "../src/theory";
+// @ts-ignore local DOM harness
+import { JSDOM } from "jsdom";
+const get = (id: string) => lessons.find((x) => x.id === id)!;
+it("covers each category with ordered studies and multiple optional songs", () => {
+  expect(new Set(lessons.map((l) => l.id)).size).toBe(36);
+  families.forEach((_, i) => {
+    const studies = lessons.filter((s) => s.group === i);
+    expect(studies).toHaveLength(3);
+    expect(studies[2].requires).toBe(studies[1].skill);
+    expect(
+      songs.filter((x) => x.groups.includes(i)).length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+});
+it.each(lessons.map((l) => l.id))(
+  "validates tab, timing and shift invariants for %s",
+  (id) => {
+    const l = get(id);
+    for (const shift of l.shifts) {
+      const bars = variation(l, shift);
+      for (const [i, bar] of bars.entries()) {
+        expect(bar.reduce((n, x) => n + x.duration, 0)).toBe(
+          l.meter[0] * l.sub,
+        );
+        bar.forEach((x, j) =>
+          x.notes.forEach((n, k) => {
+            const source = l.bars[i][j].notes[k];
+            expect([n.hand, n.finger, n.s, n.f - shift]).toEqual([
+              source.hand,
+              source.finger,
+              source.s,
+              source.f,
+            ]);
+            const base = [0, 64, 59, 55, 50, 45, 40][n.s];
+            const pitch =
+              n.hand === "N"
+                ? ({ 5: 24, 7: 19, 12: 12 } as Record<number, number>)[n.f]
+                : n.f + ("KA".includes(n.hand) ? 12 : n.hand === "B" ? 2 : 0);
+            expect(n.midi).toBe(base + pitch);
+            expect(n.f).toBeLessThanOrEqual(24);
+          }),
+        );
+      }
+      for (const d of l.divisions) {
+        const plan = timeline(l, 60, d, 1, 1, shift);
+        expect(plan.events[0].ms).toBe(0);
+        expect(plan.duration).toBeCloseTo((l.meter[0] * l.sub * 1000) / d);
+        expect(plan.events.at(-1)!.ms + plan.events.at(-1)!.length).toBeCloseTo(
+          plan.duration,
+        );
+      }
+    }
+  },
+);
+it("rejects malformed, unplayable and unsupported variations", () => {
+  for (const bad of [
+    "151D+173U",
+    "151D+291m",
+    "151D+293m:0",
+    "1251D",
+    "151h:3",
+    "171N:0",
+    "191N",
+  ])
+    expect(() => measures(bad, 1, 1)).toThrow();
+  expect(() => variation(get("nodes"), 2)).toThrow();
+  expect(() => timeline(get("hover"), 60, 6)).toThrow();
+  expect(() => timeline(get("pima"), 90, 2, 1, 0)).toThrow();
+});
+it("counts simultaneous pitches and rests independently of BPM", () => {
+  expect(timeline(get("hover"), 60, 2).nps).toBe(2);
+  expect(timeline(get("spark"), 60, 2, 0, 0).nps).toBe(2);
+  expect(timeline(get("offset"), 60, 1).duration).toBe(14000);
+  expect(
+    timeline(get("gears"), 60, 4)
+      .events.slice(0, 4)
+      .map((x) => x.ms),
+  ).toEqual([0, 1000, 1500, 2000]);
+});
+it("aligns repeated attacks with latency, missing and additional notes", () => {
+  const a = timeline(get("motor"), 60, 2).events.slice(0, 4);
+  const hit = (ms: number, n = 69) => ({ ms, notes: [n] });
+  const r = assess(a, [hit(90), hit(610), hit(760), hit(1600, 70)], 100, 500);
+  expect(r).toMatchObject({
+    correct: 2,
+    missed: 1,
+    extra: 1,
+    wrong: 1,
+    offsets: [-10, 10, null, 0],
+    bias: 0,
+  });
+  expect(accurate(r, 500)).toBe(false);
+  expect(assess(a, [], 0, 500).uncertain).toBe(true);
+  expect(
+    accurate(
+      assess(a, [hit(50), hit(550), hit(1050), hit(1550)], 50, 500),
+      500,
+    ),
+  ).toBe(true);
+  expect(reliable(a, 150)).toBe(false);
+});
+it("matches a simultaneous chord without imposing attack order", () => {
+  const a = timeline(get("spark"), 60, 2).events.slice(0, 1);
+  expect(
+    assess(a, [{ ms: 30, notes: [64, 60, 48] }], 30, 500).chordsRight,
+  ).toBe(1);
+  expect(assess(a, [{ ms: 30, notes: [64, 60] }], 30, 500).chordsRight).toBe(0);
+  expect(reliable(timeline(get("nodes"), 50, 2).events, 600)).toBe(false);
+});
+it("increments after clean repetitions only, caps, backs off and preserves uncertainty", () => {
+  const s = { round: 0, bpm: 60, wins: 0, errors: 0 };
+  const a = advance(s, "clean", "Ladder", 62, 5, 2);
+  expect(a.bpm).toBe(60);
+  expect(advance(a, "uncertain", "Ladder", 62, 5, 2)).toEqual(a);
+  expect(advance(a, "clean", "Ladder", 62, 5, 2).bpm).toBe(62);
+  expect(advance(a, "clean", "Manual", 62, 5, 2).bpm).toBe(60);
+  const b = advance(a, "uneven", "Ladder", 62, 5, 2);
+  expect(advance(b, "uneven", "Ladder", 62, 5, 2).bpm).toBe(55);
+});
+it("persists grades apart from theory and excludes assisted, partial and tense records", () => {
+  const base: Take = {
+    id: "tap",
+    group: 6,
+    bpm: 70,
+    nps: 2,
+    grade: "clean",
+    division: 2,
+    ms: 1000,
+    full: true,
+    shift: 0,
+    first: 0,
+    last: 1,
+    session: "test",
+  };
+  const rows: Entry[] = [
+    base,
+    { ...base, grade: "audio" as const, bpm: 150 },
+    { ...base, grade: "tense" as const, bpm: 180 },
+    { ...base, full: false, bpm: 160 },
+  ].map((value, i) => ({
+    id: String(i),
+    at: i,
+    data: { type: "technique", value },
+  }));
+  const a = takes(JSON.parse(JSON.stringify(rows)));
+  expect(best(a)).toBe(70);
+  expect(complete(a, "tap")).toBe(false);
+  expect(complete([...a, base, base], "tap")).toBe(true);
+  expect(history(rows)).toHaveLength(0);
+  expect(earHistory(rows)).toHaveLength(0);
+  const ids = routine(lessons, a, 3, 7, "Speed");
+  expect(ids).toHaveLength(7);
+  expect(get(ids[4]).group).toBe(7);
+});
+it("reads authorized MusicXML chords and rests at written offsets", () => {
+  vi.stubGlobal("DOMParser", new JSDOM().window.DOMParser);
+  const xml =
+    "<score-partwise><part><measure><attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note><note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration></note><note><rest/><duration>2</duration></note></measure></part></score-partwise>";
+  const p = passage(musicXml(xml)[0], 1, 1, "local", 3);
+  expect(p.bars[0][0].notes.map((n) => n.midi)).toEqual([60, 64]);
+  expect(p.bars[0][1].kind).toBe("rest");
+  expect(() =>
+    passage(
+      musicXml(xml.replace("2</duration>", "1</duration>"))[0],
+      1,
+      1,
+      "bad",
+      1,
+    ),
+  ).toThrow();
+  vi.unstubAllGlobals();
+});
+it("adapts alphaTab's low-string-first numbering and quarter ticks", () => {
+  const [part] = fromAlpha({
+    title: "Fixture",
+    tempo: 88,
+    masterBars: [{ timeSignatureNumerator: 1, timeSignatureDenominator: 4 }],
+    tracks: [
+      {
+        name: "Track",
+        staves: [
+          {
+            capo: 0,
+            tuning: [64, 59, 55, 50, 45, 40],
+            bars: [
+              {
+                voices: [
+                  {
+                    isEmpty: false,
+                    beats: [
+                      {
+                        displayDuration: 960,
+                        notes: [{ string: 1, fret: 3, isDead: false }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(passage(part, 1, 1, "fixture", 0).bars[0][0].notes[0]).toMatchObject({
+    s: 6,
+    f: 3,
+    midi: 43,
+  });
+});
+it("generates coherent ear challenges with one option per answer or a complete performance target", () => {
+  for (let unit = 0; unit < course.length; unit++)
+    for (const level of [1, 2, 3])
+      for (const reproduce of [false, true])
+        for (const seed of [0, 72351, 1234567, 817263]) {
+          const q = challenge(unit, level, seed, reproduce);
+          expect(
+            q.example.every(
+              (s) => s.notes.every(Number.isFinite) && s.beats > 0,
+            ),
+          ).toBe(true);
+          if (q.kind === "identify") {
+            expect(q.options.filter((x) => x === q.correct)).toHaveLength(1);
+            expect(q.options.length).toBeGreaterThan(1);
+          } else if (q.kind === "play")
+            expect(q.answer.length).toBeGreaterThan(0);
+          else expect(q.rhythm[0]).toBe(0);
+        }
+  expect(credit([60, 64], [60, 63])).toBe(0.5);
+  expect(credit([60], [60, 60])).toBe(0.5);
+  expect(recall([]).mastered).toBe(false);
+});
+function question(id: string, seed = 0) {
+  const l = courses.flatMap((x) => x.lessons).find((x) => x.id === id)!;
+  return generate(l.kind, { ...defaults, ...l.config }, tunings.Standard, seed);
+}
+it("checks independently derived CAGED intersections and rejects unrelated roots", () => {
+  const expected = [["5-3"], ["3-5"], ["6-8", "1-8"], ["4-10"], ["2-13"]];
+  for (let i = 0; i < 5; i++) {
+    const q = question("links", i);
+    expect(check(q, [], 0, expected[i])).toBe("Correct");
+    expect(check(q, [], 0, [...expected[i], "5-15"])).not.toBe("Correct");
+  }
+});
+it("accepts creative alternatives without allowing arbitrary phrases", () => {
+  const motif = question("motif");
+  expect(check(motif, [50])).toBe("Correct");
+  expect(check(motif, [48])).not.toBe("Correct");
+  const a = question("arrange");
+  expect(check(a, [52], 1)).toBe("Correct");
+  expect(check(a, [55], 1)).toBe("Correct");
+  expect(check(a, [54], 1)).not.toBe("Correct");
+});
+it("requires the actual voice and appropriate altered resolution", () => {
+  expect(check(question("inside"), [53, 59], 1)).toBe("Correct");
+  expect(check(question("inside"), [53, 71], 1)).not.toBe("Correct");
+  expect(check(question("counter"), [50, 65], 1)).toBe("Correct");
+  expect(check(question("counter"), [50, 69], 1)).not.toBe("Correct");
+  expect(check(question("alter"), [56])).toBe("Correct");
+  expect(check(question("secondary"), [57, 61, 64, 67])).toBe("Correct");
+  expect(check(question("secondary"), [57, 60, 64, 67])).not.toBe("Correct");
+  expect(check(question("upper"), [48, 52, 58, 69])).toBe("Correct");
+});
+it("does not offer enharmonically ambiguous alternatives or aliases", () => {
+  for (const id of ["stretch", "accidentals", "center", "steps"])
+    for (let i = 0; i < 12; i++) {
+      const q = question(id, i);
+      expect(q.options.filter((x) => x === q.answer)).toHaveLength(1);
+    }
+  expect(question("stretch", 0).answer).toBe("F♯");
+  expect(question("stretch", 1).answer).toBe("A♭");
+  for (const scale of ["Ionian", "Aeolian", "Natural minor", "Major"]) {
+    const q = generate(
+      "Name the scale",
+      { ...defaults, scale },
+      tunings.Standard,
+      771,
+    );
+    expect(q.options.includes("Ionian") && q.options.includes("Major")).toBe(
+      false,
+    );
+    expect(
+      q.options.includes("Aeolian") && q.options.includes("Natural minor"),
+    ).toBe(false);
+  }
+});
+it("voices every distractor against the same reference for musical feedback", () => {
+  for (let unit = 0; unit < course.length; unit++)
+    for (const level of [1, 2, 3]) {
+      const q = challenge(unit, level, 54563);
+      q.options.forEach((value, i) => {
+        const alt = challenge(unit, level, 54563, false, i);
+        expect(alt.root).toBe(q.root);
+        expect(alt.correct).toBe(value);
+        if (value !== q.correct) expect(alt.example).not.toEqual(q.example);
+      });
+    }
+});
+it("targets the Dorian sixth, Lydian fourth and Locrian fifth rather than the closing root", () => {
+  for (const [index, semitones] of [
+    [2, 9],
+    [4, 6],
+    [6, 6],
+  ]) {
+    const q = challenge(5, 3, 200, true, index);
+    expect(q.answer).toEqual([q.root + semitones]);
+    expect(q.example.at(-2)?.notes).toEqual(q.answer);
+  }
+});
+it("rejects fractional bar indices and invalid tempi", () => {
+  expect(() => timeline(lessons[0], 60, lessons[0].sub, 0.5)).toThrow();
+  expect(() => timeline(lessons[0], NaN, lessons[0].sub)).toThrow();
+});
+
+it("keeps all guided examples separate from graded prompts", () => {
+  course.forEach((_, i) => {
+    const [text, sound] = demonstration(i);
+    expect(text.length).toBeGreaterThan(30);
+    expect(sound.length).toBeGreaterThan(1);
+    expect(sound).not.toEqual(challenge(i, 1, 123).example);
+  });
+});
+it("requires a fresh streak across days for retained listening skills", () => {
+  const mark = {
+    unit: 2,
+    seed: 1,
+    level: 1,
+    method: "recognition" as const,
+    score: 1,
+    ms: 1000,
+    label: "Perfect 5th",
+    reproduce: false,
+    at: 1,
+  };
+  const row = Array(4).fill(mark);
+  expect(recall(row).mastered).toBe(false);
+  expect(recall([...row, { ...mark, at: 86400001 }]).mastered).toBe(true);
+  expect(recall([...row, { ...mark, score: 0, at: 100 }]).due).toBeCloseTo(
+    600100,
+  );
+});
+
+it("does not grant retention from a successful day before a lapse", () => {
+  const good = {
+    unit: 2,
+    seed: 1,
+    level: 1,
+    method: "recognition" as const,
+    score: 1,
+    ms: 1000,
+    label: "Perfect 5th",
+    reproduce: false,
+    at: 1,
+  };
+  const row = [
+    good,
+    { ...good, score: 0, at: 2 },
+    ...Array(4).fill({ ...good, at: 86400001 }),
+  ];
+  expect(recall(row).mastered).toBe(false);
+});

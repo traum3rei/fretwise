@@ -146,7 +146,7 @@ function Round({
     mic = mode !== "Touch",
     chord = q.format === "chord",
     seq = q.format === "sequence";
-  const canMic = q.format !== "choice" && !q.positions.length;
+  const canMic = !q.cross && q.format !== "choice" && !q.positions.length;
   const { frame, error } = useMic(mic && canMic, mode === "Chord mic", (ms) => {
     if (done || (c.timer && time === 0)) return;
     if (seq) {
@@ -204,11 +204,15 @@ function Round({
   function submit(ms: number[], ids: string[], option?: string) {
     if (c.timer && time === 0) return;
     const result =
-      option !== undefined
-        ? option === q.answer
-          ? "Correct"
-          : "Try again"
-        : check(q, ms, step, ids);
+      q.cross &&
+      used.length &&
+      ids[0]?.split("-")[0] === used.at(-1)?.split("-")[0]
+        ? "Change strings"
+        : option !== undefined
+          ? option === q.answer
+            ? "Correct"
+            : "Try again"
+          : check(q, ms, step, ids);
     if (result === "Correct" && step + 1 < q.targets.length) {
       track([...used, ...ids]);
       advance(step + 1);
@@ -279,7 +283,8 @@ function Round({
     <div className="panel practice">
       <div className="between">
         <b className="eyebrow">
-          {q.kind} {c.timer > 0 && " · " + time + "s"}
+          {lesson ? "Applied check" : q.kind}{" "}
+          {c.timer > 0 && " · " + time + "s"}
         </b>
         {canMic && (
           <Select

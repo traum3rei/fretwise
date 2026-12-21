@@ -8,7 +8,18 @@ insert into public.events(id,at,data) values ('00000000-0000-4000-8000-000000000
 do $$ begin
  if (select count(*) from public.events)<>1 then raise exception 'idempotency/read failed';end if;
 end $$;
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+insert into public.events(id,at,data) values
+ (gen_random_uuid(),2,'{"type":"ear","value":{"unit":3,"level":1,"method":"touch","score":0.5}}'),
+ (gen_random_uuid(),3,'{"type":"routine","value":{"name":"Control","minutes":30,"ids":["hover"]}}'),
+ (gen_random_uuid(),4,'{"type":"technique","value":{"id":"hover","grade":"clean","full":true,"ms":8000,"bpm":60,"division":2}}');
+do $$ begin
+ begin
+ insert into public.events(id,at,data) values (gen_random_uuid(),5,'{"type":"ear","value":{"unit":3,"level":1,"method":"touch","score":2}}');
+ raise exception 'invalid ear score';
+ exception when check_violation then null;
+ end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002' ,true);
 do $$ begin
  if exists(select from public.events) then raise exception 'leaked row';end if;
  begin

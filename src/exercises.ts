@@ -1,3 +1,4 @@
+import { assessLesson } from "./assessments";
 import {
   degreeOf,
   inversionOf,
@@ -79,6 +80,7 @@ export const groups = {
 export type Kind = (typeof groups)[keyof typeof groups][number];
 export const kinds = Object.values(groups).flat();
 export const defaults = {
+  assessment: "",
   root: 0,
   scale: "Major",
   quality: "Major triad",
@@ -97,6 +99,8 @@ export const defaults = {
 };
 export type Config = typeof defaults;
 export type Question = {
+  cross?: boolean;
+  allowed?: number[][];
   kind: Kind;
   title: string;
   why: string;
@@ -215,6 +219,8 @@ function candidate(kind: Kind, c: Config, t: number[], seed: number): Question {
     ]);
     q.why = why;
   };
+  if (c.assessment && assessLesson(c.assessment, q, p, t, seed, choice))
+    return q;
   const ns = Array.from({ length: 12 }, (_, i) => note(i));
   function target(
     title: string,
@@ -324,7 +330,7 @@ function candidate(kind: Kind, c: Config, t: number[], seed: number): Question {
     }
     case "Invert interval":
     case "Hear interval": {
-      const n = kind === "Invert interval" ? pc(iv) : iv;
+      const n = kind === "Invert interval" ? (iv === 12 ? 12 : pc(iv)) : iv;
       q.sound = line([r, r + n]);
       q.ear = kind === "Hear interval";
       choice(
@@ -690,6 +696,10 @@ export function check(
   step = 0,
   ids: string[] = [],
 ) {
+  if (q.allowed)
+    return played.length === 1 && q.allowed[step]?.includes(played[0])
+      ? "Correct"
+      : "Try a different voice";
   const expected = q.targets[step],
     map = (m: number) => (q.exact ? m : pc(m));
   if (q.format === "positions")
@@ -700,7 +710,7 @@ export function check(
         ? "Correct"
         : "Keep going";
   if (q.positions.length)
-    return q.positions.some((x) => ids.includes(x.id))
+    return ids.length === 1 && q.positions.some((x) => ids.includes(x.id))
       ? "Correct"
       : "Try a different position";
   if (

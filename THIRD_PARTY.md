@@ -146,3 +146,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+## Optional score decoding
+
+Guitar Pro and compressed MusicXML import use the unmodified [alphaTab](https://github.com/CoderLine/alphaTab) ESM distribution pinned to @coderline/alphatab 1.8.4 via jsDelivr, MPL-2.0. See the [installation guide](https://coderline.net/docs/getting-started/installation-web) and [license](https://www.mozilla.org/MPL/2.0/). The decoder is loaded on demand, separate from the local notation renderer and synthesizer. No soundfont, commercial score, licensed recording or transcription is bundled. Catalog links lead to third parties with their own terms.

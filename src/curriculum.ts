@@ -31,7 +31,7 @@ function l(
       typeof notes[0] === "number"
         ? (notes as number[]).map((n) => [n])
         : (notes as number[][]),
-    config,
+    config: { ...config, assessment: id },
   };
 }
 export const courses = [
@@ -305,7 +305,7 @@ export const courses = [
           [40, 47, 52, 56, 59, 64],
           [50, 57, 62, 66],
         ],
-        { root: 5 },
+        { root: 5, hi: 15 },
       ),
       l(
         "links",

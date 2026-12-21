@@ -282,23 +282,6 @@
       //   "sender_name": "Admin"
       // },
 
-      "template": {
-        "magic_link": {
-          "subject": "Your Fretwise sign-in code",
-          "content_path": "./supabase/templates/magic_link.html"
-        },
-        "confirmation": {
-          "subject": "Confirm your Fretwise account",
-          "content_path": "./supabase/templates/confirmation.html"
-        }
-      },
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
-
       // Uncomment to customize notification email template
       // "notification": {
       //   "password_changed": {

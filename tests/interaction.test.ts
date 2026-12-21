@@ -47,6 +47,11 @@ it("navigates, passes a lesson and stores attempts", async () => {
   await vi.waitFor(() => expect(button("Start practice")).toBeTruthy());
   await click("Start practice");
   await click("Back");
+  let seconds = 0;
+  vi.stubGlobal("requestAnimationFrame", (fn: () => void) =>
+    setTimeout(fn, 10),
+  );
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
   const fakeParam = {
     setValueAtTime() {},
     linearRampToValueAtTime() {},
@@ -55,18 +60,20 @@ it("navigates, passes a lesson and stores attempts", async () => {
   vi.stubGlobal(
     "AudioContext",
     class {
-      currentTime = 0;
+      get currentTime() {
+        return seconds;
+      }
       resume() {}
       createOscillator() {
         return {
-          frequency: { value: 0 },
+          frequency: { ...fakeParam, value: 0 },
           connect: (g: unknown) => g,
           start() {},
           stop() {},
         };
       }
       createGain() {
-        return { gain: fakeParam, connect() {} };
+        return { gain: fakeParam, connect() {}, disconnect() {} };
       }
     },
   );
@@ -92,4 +99,35 @@ it("navigates, passes a lesson and stores attempts", async () => {
   await click("Settings");
   await click("Light theme");
   expect(document.documentElement.classList.contains("light")).toBe(true);
+
+  await click("Technique");
+  await vi.waitFor(() => expect(button("Routines")).toBeTruthy());
+  document.querySelector<HTMLButtonElement>(".studio .course")!.click();
+  await wait();
+  document.querySelector<HTMLButtonElement>(".studio .strip")!.click();
+  await wait();
+  expect(document.querySelector(".score")).toBeTruthy();
+  await click("Loop");
+  document.querySelector<HTMLButtonElement>(".trainer .primary")!.click();
+  await wait();
+  seconds += 100;
+  await vi.waitFor(() => expect(button("Clean & relaxed")).toBeTruthy());
+  await click("Clean & relaxed");
+  expect(JSON.parse(localStorage.guest).at(-1).data.type).toBe("technique");
+  await click("Ear");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("Intervals in motion"),
+  );
+  document.querySelectorAll<HTMLButtonElement>(".strip")[2].click();
+  await wait();
+  expect(button("Major 2nd")).toBeFalsy();
+  await click("Listen");
+  seconds += 100;
+  await vi.waitFor(() => expect(button("Major 2nd")).toBeTruthy());
+  await click("Major 2nd");
+  expect(JSON.parse(localStorage.guest).at(-1).data.value.method).toBe(
+    "recognition",
+  );
+  await click("Next phrase");
+  expect(button("Major 2nd")).toBeFalsy();
 });

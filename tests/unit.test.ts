@@ -72,7 +72,10 @@ describe("generator", () => {
                 q,
                 v,
                 i,
-                q.positions.map((x) => x.id),
+                (q.format === "positions"
+                  ? q.positions
+                  : q.positions.slice(0, 1)
+                ).map((x) => x.id),
               ),
             ).toBe("Correct"),
           );
