@@ -1,3 +1,4 @@
+import { cyclesOf } from "../src/technique/ornaments";
 import { it, expect, vi } from "vitest";
 import { lessons, families } from "../src/technique/library";
 import { measures, timeline, variation } from "../src/technique/score";
@@ -427,7 +428,19 @@ it("imports a whole alphaTab track with grace beats, rests and simultaneous voic
     ],
   });
   const s = passage(p, 1, 128, "long", 0);
-  expect(s.source?.warnings[0]).toContain("2 grace notes");
+  expect(s.bars[0][0].ornaments?.[0].steps.map((x) => x.placement)).toEqual([
+    "before",
+    "on",
+  ]);
+  const voicesAtStart = timeline(s, 60, s.sub).events.slice(0, 4);
+  expect(
+    voicesAtStart.map((t) => [t.ms, t.grace, t.event.notes[0].midi]),
+  ).toEqual([
+    [-90, "before", 67],
+    [0, "on", 67],
+    [0, undefined, 40],
+    [90, undefined, 67],
+  ]);
   expect(s.bars[0][0].notes.map((n) => n.midi)).toEqual([40, 67]);
   expect(s.bars[0][0].notes[0].hold).toBe(4);
   expect(s.bars[9][0].kind).toBe("rest");
@@ -534,4 +547,162 @@ it("isolates impossible string collisions and only replaces them with explicit c
   expect(timeline(s, 60, s.sub).duration).toBe(12000);
   expect(s.source?.warnings[0]).toContain("M2");
   expect(() => passage(p, 1, 3, "problem", 0)).toThrow();
+});
+
+function ornamentStudy() {
+  const note = (step: string, tag = "") =>
+    "<note>" +
+    tag +
+    "<pitch><step>" +
+    step +
+    "</step><octave>4</octave></pitch>" +
+    (tag.includes("grace") ? "" : "<duration>1</duration>") +
+    "</note>";
+  vi.stubGlobal("DOMParser", new JSDOM().window.DOMParser);
+  try {
+    const xml =
+      "<score-partwise><part><measure><attributes><time><beats>2</beats><beat-type>4</beat-type></time></attributes>" +
+      note("D", '<grace steal-time-previous="10"/>') +
+      note("E") +
+      note("F", '<grace steal-time-following="20"/>') +
+      note("G") +
+      "</measure><measure>" +
+      note("A", '<grace slash="yes"/>') +
+      note("G") +
+      note("E") +
+      "</measure></part></score-partwise>";
+    return passage(musicXml(xml)[0], 1, 2, "clip-grace", 0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+it("keeps written bar lengths while borrowing from either side of the beat", () => {
+  const study = ornamentStudy();
+  expect(study.bars.map((b) => b.map((x) => x.duration))).toEqual([
+    [1, 1],
+    [1, 1],
+  ]);
+  const plan = timeline(JSON.parse(JSON.stringify(study)), 60, 1);
+  expect(
+    plan.events.map((t) => [t.grace ?? "main", t.ms, t.event.notes[0].midi]),
+  ).toEqual([
+    ["before", -100, 62],
+    ["main", 0, 64],
+    ["on", 1000, 65],
+    ["main", 1200, 67],
+    ["before", 1910, 69],
+    ["main", 2000, 67],
+    ["main", 3000, 64],
+  ]);
+  expect(plan.events[3].length).toBe(800);
+  expect(plan.duration).toBe(4000);
+  const fast = timeline(study, 120, 1);
+  expect(fast.events[0].ms).toBe(-50);
+  expect(fast.events[3].ms).toBe(600);
+  expect(fast.duration).toBe(2000);
+});
+it("preserves pickups on each loop and excludes a grace belonging beyond a burst", () => {
+  const study = ornamentStudy(),
+    plan = timeline(study, 60, 1, 1, 1);
+  expect(cyclesOf(plan.events, plan.duration, 2).map((t) => t.ms)).toEqual([
+    -90, 0, 1000, 1910, 2000, 3000,
+  ]);
+  const burst = cyclesOf(timeline(study, 60, 1).events, 2000, 1);
+  expect(burst.map((t) => t.ms)).toEqual([-100, 0, 1000, 1200]);
+});
+it("credits recognized grace notes separately, still requiring the principal and rejecting stray pitches", () => {
+  const { events, step } = timeline(ornamentStudy(), 60, 1);
+  const hits = events.map((e) => ({
+    ms: e.ms + 80,
+    notes: e.event.notes.map((n) => n.midi),
+  }));
+  const main = hits.filter((_, i) => !events[i].grace);
+  expect(assess(events, hits, 80, step)).toMatchObject({
+    graceHeard: 3,
+    graceTotal: 3,
+    correct: 4,
+    extra: 0,
+    expected: 4,
+    bias: 0,
+  });
+  expect(assess(events, main, 80, step)).toMatchObject({
+    graceHeard: 0,
+    correct: 4,
+    extra: 0,
+    missed: 0,
+    offsets: [0, 0, 0, 0],
+  });
+  expect(
+    assess(
+      events,
+      hits.filter((_, i) => i !== 1),
+      80,
+      step,
+    ),
+  ).toMatchObject({ graceHeard: 3, correct: 3, missed: 1 });
+  expect(
+    assess(events, [{ ...hits[0], notes: [63] }, ...main], 80, step),
+  ).toMatchObject({ graceHeard: 0, correct: 4, extra: 1 });
+});
+it("retains a grace chord across a MusicXML barline, including source string assignments", () => {
+  vi.stubGlobal("DOMParser", new JSDOM().window.DOMParser);
+  try {
+    const xml =
+      '<score-partwise><part><measure><note><rest/><duration>4</duration></note><note><grace slash="no"/><notations><technical><string>3</string><fret>7</fret></technical></notations></note><note><grace/><chord/><notations><technical><string>2</string><fret>5</fret></technical></notations></note></measure><measure><note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration></note></measure></part></score-partwise>';
+    const plan = timeline(
+      passage(musicXml(xml)[0], 2, 2, "clip-chord", 2),
+      60,
+      1,
+    );
+    expect(plan.events[0].grace).toBe("on");
+    expect(plan.events[0].event.notes.map((n) => [n.s, n.f, n.midi])).toEqual([
+      [3, 7, 62],
+      [2, 5, 64],
+    ]);
+    expect(plan.events[1].ms).toBe(90);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("maps alphaTab before-beat groups in order and carries them into the next measure of that voice", () => {
+  const beat = (fret: number, graceType = 0) => ({
+    displayDuration: graceType ? 120 : 960,
+    graceType,
+    notes: [{ string: 6, fret, isDead: false }],
+  });
+  const [p] = fromAlpha({
+    title: "Pickup",
+    tempo: 60,
+    masterBars: Array(2).fill({
+      timeSignatureNumerator: 1,
+      timeSignatureDenominator: 4,
+    }),
+    tracks: [
+      {
+        name: "Guitar",
+        staves: [
+          {
+            capo: 0,
+            tuning: [64, 59, 55, 50, 45, 40],
+            bars: [[beat(0), beat(1, 2), beat(2, 2)], [beat(3)]].map(
+              (beats) => ({ voices: [{ isEmpty: false, beats }] }),
+            ),
+          },
+        ],
+      },
+    ],
+  });
+  const s = passage(p, 1, 2, "clip-gp", 0);
+  const plan = timeline(s, 60, 1);
+  expect(plan.events.map((t) => [t.ms, t.event.notes[0].f])).toEqual([
+    [0, 0],
+    [820, 1],
+    [910, 2],
+    [1000, 3],
+  ]);
+  expect(plan.duration).toBe(2000);
+  expect(timeline(s, 60, 1, 1, 1).events.map((t) => t.ms)).toEqual([
+    -180, -90, 0,
+  ]);
 });

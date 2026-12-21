@@ -1,3 +1,4 @@
+import { ornamentTimeline } from "./ornaments";
 import { tunings } from "../theory";
 export const hands = [
   "?",
@@ -60,7 +61,13 @@ export type Position = {
   hand: Hand;
   midi: number;
 };
+export type Grace<T = Position> = {
+  placement: "before" | "on";
+  fraction?: number;
+  notes: T[];
+};
 export type Event = {
+  ornaments?: { strings: number[]; steps: Grace[] }[];
   notes: Position[];
   duration: number;
   accent: boolean;
@@ -183,6 +190,8 @@ export function variation(study: Study, shift: number) {
   );
 }
 export type Timed = {
+  grace?: "before" | "on";
+  anchor?: number;
   event: Event;
   bar: number;
   unit: number;
@@ -228,12 +237,13 @@ export function timeline(
     units += unit;
   }
   const duration = units * step;
-  const notes = events.reduce(
+  const performed = ornamentTimeline(events, 60000 / bpm, step);
+  const notes = performed.reduce(
     (a, x) => a + (x.event.kind === "strike" ? x.event.notes.length : 0),
     0,
   );
   return {
-    events,
+    events: performed,
     duration,
     step,
     nps: (notes * 1000) / duration,

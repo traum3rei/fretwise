@@ -11,7 +11,10 @@ export function schedule(
   volume: number,
 ) {
   const ctx = outputContext(),
-    start = ctx.currentTime + 0.09 + (count * plan.beat) / 1000;
+    start =
+      ctx.currentTime +
+      0.09 +
+      Math.max(count * plan.beat, -plan.events[0].ms) / 1000;
   const bus = ctx.createGain();
   bus.gain.value = volume / 100;
   bus.connect(ctx.destination);
@@ -23,6 +26,7 @@ export function schedule(
     strength: number,
     endPitch = pitch,
   ) {
+    if (length <= 0) return;
     const osc = ctx.createOscillator(),
       gain = ctx.createGain();
     const t = start + ms / 1000,
@@ -31,7 +35,7 @@ export function schedule(
     osc.frequency.setValueAtTime(hz(pitch), t);
     osc.frequency.exponentialRampToValueAtTime(hz(endPitch), t + d * 0.55);
     gain.gain.setValueAtTime(0.00001, t);
-    gain.gain.linearRampToValueAtTime(strength, t + 0.004);
+    gain.gain.linearRampToValueAtTime(strength, t + Math.min(0.004, d / 3));
     gain.gain.exponentialRampToValueAtTime(0.00001, t + d);
     osc.connect(gain).connect(bus);
     osc.start(t);
@@ -41,7 +45,27 @@ export function schedule(
   }
   // Keep the Web Audio queue bounded even for whole tracks. Each written
   // downbeat restarts the pulse, including after a pickup or meter change.
-  const boundaries = plan.events.filter((e) => e.unit === 0).map((e) => e.ms);
+  const boundaries = [
+    ...new Set(
+      plan.events
+        .filter((e) => !e.grace && e.unit === 0)
+        .map((e) => e.anchor ?? e.ms),
+    ),
+  ];
+  // On one string the next pluck cuts off the prior tone. Other voices ring.
+  const nextAttack = new Map<number, number>();
+  const gates = new Map<number, number[]>();
+  for (let i = plan.events.length - 1; i >= 0; i--) {
+    const t = plan.events[i];
+    gates.set(
+      i,
+      t.event.notes.map((n) => {
+        const end = nextAttack.get(n.s) ?? plan.duration;
+        nextAttack.set(n.s, t.ms);
+        return end - t.ms;
+      }),
+    );
+  }
   let bar = 0,
     clickAt = -count * plan.beat,
     next = 0;
@@ -60,14 +84,14 @@ export function schedule(
     }
     if (guide)
       while (next < plan.events.length && plan.events[next].ms <= until) {
-        const { event: e, length, ms } = plan.events[next++];
+        const { event: e, length, ms, grace } = plan.events[next++];
         if (ms < now - 30) continue;
         if (e.kind === "rest") continue;
         if (e.kind !== "strike") {
           voice(ms, e.kind === "body" ? 44 : 73, 65, 0.4, 35);
           continue;
         }
-        for (const n of e.notes) {
+        for (const [j, n] of e.notes.entries()) {
           if (n.hand === "X") {
             voice(ms, 73, 65, 0.2, 35);
             continue;
@@ -79,10 +103,10 @@ export function schedule(
             ms,
             begin,
             Math.min(
-              plan.duration - ms,
+              gates.get(next - 1)![j],
               n.hold ? n.hold * plan.step : length * d,
             ),
-            (e.accent ? 0.42 : 0.27) / Math.sqrt(e.notes.length),
+            (grace ? 0.19 : e.accent ? 0.42 : 0.27) / Math.sqrt(e.notes.length),
             n.midi,
           );
         }

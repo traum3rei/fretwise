@@ -115,6 +115,19 @@ export default function Repertoire({
       .flatMap((b, i) =>
         b.problem || b.warnings?.length ? [{ measure: start + i, bar: b }] : [],
       ) ?? [];
+  const graceCount =
+    part?.bars
+      .slice(start - 1, end)
+      .reduce(
+        (sum, b) =>
+          sum +
+          b.items.reduce(
+            (n, x) =>
+              n + (x.ornaments ?? []).reduce((j, o) => j + o.steps.length, 0),
+            0,
+          ),
+        0,
+      ) ?? 0;
   const problems = adjusted.filter((x) => x.bar.problem);
 
   async function loadOriginal(original: Original) {
@@ -405,6 +418,11 @@ export default function Repertoire({
                   {Math.max(0, end - start + 1)} of {part.bars.length} measures
                 </small>
               </div>
+              {graceCount > 0 && (
+                <small>
+                  {graceCount} grace attacks included · shown in small type
+                </small>
+              )}
               {adjusted.length > 0 && (
                 <details open={adjusted.length <= 4}>
                   <summary>
@@ -441,8 +459,8 @@ export default function Repertoire({
               )}
               <small>
                 Practice the whole track or select a range. Check positions
-                against the original. Fingerings, ornaments, repeats and tempo
-                changes are omitted.
+                against the original. Fingerings, other ornaments, repeats and
+                tempo changes are omitted.
               </small>
               <div className="row">
                 {source && cloud && (

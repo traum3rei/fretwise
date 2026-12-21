@@ -1,3 +1,4 @@
+import { cyclesOf } from "./ornaments";
 import type { PracticeSetup } from "../repertoire/library";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { add } from "../store";
@@ -124,16 +125,7 @@ export function Trainer({
         : repeats;
   const length = burst ? Math.min(plan.duration, 2 * plan.beat) : plan.duration;
   const events = useMemo(
-    () =>
-      Array.from({ length: cycles }, (_, k) =>
-        plan.events
-          .filter((e) => e.ms < length - 0.1)
-          .map((e) => ({
-            ...e,
-            ms: e.ms + k * length,
-            length: Math.min(e.length, length - e.ms),
-          })),
-      ).flat(),
+    () => cyclesOf(plan.events, length, cycles),
     [plan, length, cycles],
   );
   const duration = length * cycles;
@@ -151,7 +143,7 @@ export function Trainer({
     const tr = transport.current;
     if (!tr || demo.current) return;
     const ms = tr.elapsed() - (performance.now() - stamp);
-    if (ms >= latency - 180 && ms < duration + latency + 180)
+    if (ms >= events[0].ms + latency - 180 && ms < duration + latency + 180)
       hits.current.push({ notes, ms });
   });
   const signal = useRef(false);
@@ -244,9 +236,9 @@ export function Trainer({
     attemptStart.current = performance.now();
     let current = 0;
     function tick() {
-      const ms = tr.elapsed();
-      if (ms < 0) {
-        prompt("Count in · " + Math.ceil(-ms / plan.beat));
+      const ms = tr.elapsed() + 0.001; // Tolerate floating-point rounding at exact onsets (one microsecond).
+      if (ms < events[0].ms) {
+        prompt(ms < -90 ? "Count in · " + Math.ceil(-ms / plan.beat) : "Ready");
         highlight(-1);
       } else if (ms < duration) {
         while (current + 1 < events.length && events[current + 1].ms <= ms)
@@ -255,7 +247,7 @@ export function Trainer({
         prompt(
           (guide ? "Listen" : "Play") +
             " · " +
-            (Math.floor(ms / length) + 1) +
+            (Math.floor(current / (events.length / cycles)) + 1) +
             " / " +
             cycles,
         );
@@ -378,10 +370,25 @@ export function Trainer({
             <summary>
               Score adjustments · {study.source.warnings.length} measures
             </summary>
+            {study.source.warnings.some((w) =>
+              /grace notes? omitted/.test(w),
+            ) && (
+              <p>
+                This older practice copy was saved without grace notes. Open the
+                full score or reimport the original and save a new passage to
+                include them.
+              </p>
+            )}
             {study.source.warnings.map((x) => (
               <p key={x}>{x}</p>
             ))}
           </details>
+        )}
+        {events.some((e) => e.grace) && (
+          <small>
+            Small frets are grace notes. ↗ leads into the beat. ↓ starts on it.
+            Check their articulation yourself.
+          </small>
         )}
         <Tab
           key={first + "-" + last}
@@ -443,6 +450,13 @@ export function Trainer({
               {result.chords > 0 &&
                 " · " + result.chordsRight + "/" + result.chords + " chords"}
             </p>
+            {!!result.graceTotal && (
+              <p>
+                Grace attacks heard · {result.graceHeard} / {result.graceTotal}.
+                Check ornaments by ear. Missed grace notes do not count as
+                missed main attacks.
+              </p>
+            )}
             {!result.uncertain && (
               <>
                 <p>

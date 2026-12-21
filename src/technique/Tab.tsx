@@ -67,30 +67,53 @@ export function Tab({
           ))}
           <small>Fret LH</small>
         </div>
-        {events.map(({ event: e, bar, unit }, i) => {
+        {events.map(({ event: e, bar, unit, grace }, i) => {
           const hand = e.notes.map((n) => n.hand).join("+");
           const symbol =
             e.kind === "body" ? "Hit" : e.kind === "rest" ? "Rest" : hand;
           return (
             <div
               key={i + start}
-              style={{ width: width * Math.min(6, e.duration) }}
-              className={
-                "track " +
-                (unit === 0 ? "boundary" : unit % division === 0 ? "pulse" : "")
+              aria-label={
+                grace
+                  ? (grace === "before" ? "Before-beat" : "On-beat") +
+                    " grace · " +
+                    e.notes
+                      .map((n) => "string " + n.s + " fret " + n.f)
+                      .join(", ")
+                  : undefined
               }
-              aria-current={i + start === index}
+              style={{
+                width: grace
+                  ? Math.max(34, hand.length * 9 + 10)
+                  : width * Math.min(6, e.duration),
+              }}
+              className={
+                grace
+                  ? "track grace"
+                  : "track " +
+                    (unit === 0
+                      ? "boundary"
+                      : unit % division === 0
+                        ? "pulse"
+                        : "")
+              }
+              aria-current={index >= 0 && all[i + start].ms === all[index]?.ms}
             >
               <small>
-                {unit === 0
-                  ? "M" + (bar + origin) + " · 1"
-                  : unit % division === 0
-                    ? 1 + unit / division
-                    : "·"}
+                {grace
+                  ? grace === "before"
+                    ? "↗"
+                    : "↓"
+                  : unit === 0
+                    ? "M" + (bar + origin) + " · 1"
+                    : unit % division === 0
+                      ? 1 + unit / division
+                      : "·"}
               </small>
               <b>
                 {e.accent ? "› " : ""}
-                {symbol}
+                {grace ? "gr." : symbol}
                 {e.art === "short" ? "·" : e.art === "ring" ? "~" : ""}
               </b>
               {[1, 2, 3, 4, 5, 6].map((s) => {

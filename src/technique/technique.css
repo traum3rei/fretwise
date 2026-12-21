@@ -144,3 +144,14 @@
     width: 4px;
   }
 }
+.track.grace .wire strong {
+  font-size: 12px;
+  font-style: italic;
+  padding: 2px;
+}
+.track.grace b {
+  font-size: 11px;
+}
+.track.grace small {
+  color: var(--lime);
+}

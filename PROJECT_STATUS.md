@@ -1,12 +1,14 @@
 # Fretwise project status
 
-Updated 2026-12-21. Repository [traum3rei/fretwise](https://github.com/traum3rei/fretwise). Last verified remote base ac1ef94.
+Updated 2026-12-21. Repository [traum3rei/fretwise](https://github.com/traum3rei/fretwise). Last verified remote base 387f2b6.
 
 ## Current work
 
-Whole-track practice replaces the eight-measure limit. Reopen the original to expand an existing clip. Multi-voice timing, pickup bars, meter changes, same-string conflicts and grace-note warnings have regression coverage. A 120-measure MusicXML DOM test exercised paging and delayed scheduling. A synthetic 128-measure alphaTab model exercised voice merging and longer loops. Neither test decodes a real Guitar Pro binary. See TRAINING.md for remaining notation limits.
+New practice copies preserve before-beat and on-beat grace notes. Reopen an original and save a new passage to recover previously discarded ornaments. Tests cover a simulated alphaTab score, MusicXML, timing and highlighting across a 120-bar practice copy, loop pickups and optional grace matches. Real GP binaries, mic response and device playback require verification. No migration needed for grace notes.
 
-Private score sync is on main. Apply 202612210003_repertoire.sql before deploying this build. 135 tests passed across six files with simulated Storage and library sync. Production build and standalone DOM checks passed. The sandbox denied the Playwright server port. Live migration, policy enforcement and phone-to-laptop operation remain unverified.
+Whole-track practice replaces the eight-measure limit. Reopen the original to expand an existing clip. Multi-voice timing, pickup bars, meter changes, same-string conflicts and grace-note playback have regression coverage. A 120-measure MusicXML DOM test exercised paging and delayed scheduling. A synthetic 128-measure alphaTab model exercised voice merging and longer loops. Neither test decodes a real Guitar Pro binary. See TRAINING.md for remaining notation limits.
+
+Private score sync is on main. Apply 202612210003_repertoire.sql before deploying this build. 140 tests passed across six files with simulated Storage and library sync. Production build and standalone DOM checks passed. The sandbox denied the Playwright server port. Live migration, policy enforcement and phone-to-laptop operation remain unverified.
 
 Technique, Ear, Repertoire and revised lesson checks are on main. Apply 202612210002_technique.sql before hosted use if pending. The new direct Guitar Pro / MusicXML import on Technique and Repertoire saves a song and passage together. The interaction test follows the MusicXML path to the trainer. The user confirmed login works. Authentication is unchanged in this update.
 
@@ -25,7 +27,7 @@ No open agent-task issues were returned at the last check. The collaboration ins
 
 ## Verification
 
-135 Vitest tests passed across six files. DSP tests check E2 and silence at 8, 12, 16, 44.1, 48 and 96 kHz and a same-window rate change. Strict production build, standalone generation and standalone DOM smoke check passed. The smoke check rendered 12 theory courses, 150 positions, 12 technique categories and 16 listening topics. See VERIFICATION.md for synthetic benchmarks. No browser, device, cloud or deployment result can be inferred from these tests.
+140 Vitest tests passed across six files. DSP tests check E2 and silence at 8, 12, 16, 44.1, 48 and 96 kHz and a same-window rate change. Strict production build, standalone generation and standalone DOM smoke check passed. The smoke check rendered 12 theory courses, 150 positions, 12 technique categories and 16 listening topics. See VERIFICATION.md for synthetic benchmarks. No browser, device, cloud or deployment result can be inferred from these tests.
 
 ## Known issues and limitations
 

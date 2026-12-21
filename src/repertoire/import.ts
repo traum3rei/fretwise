@@ -1,11 +1,19 @@
 import { midi, tunings } from "../theory";
-import type { Study, Event, Position } from "../technique/score";
+import type { Study, Event, Position, Grace } from "../technique/score";
 type Tone = { s: number; f: number; dead?: boolean; hold?: number };
-type Attack = { at: number; length: number; notes: Tone[] };
+type RawGrace = Grace<Tone>;
+type Attack = {
+  at: number;
+  length: number;
+  notes: Tone[];
+  graces?: RawGrace[];
+};
+type Ornament = { strings: number[]; steps: RawGrace[] };
+
 export type Bar = {
   beats: number;
   den: number;
-  items: { length: number; notes: Tone[] }[];
+  items: { length: number; notes: Tone[]; ornaments?: Ornament[] }[];
   warnings?: string[];
   problem?: string;
 };
@@ -16,7 +24,7 @@ function combine(
   beats: number,
   den: number,
   attacks: Attack[],
-  graces: number,
+  unattached: number,
   pickup: boolean,
 ): Bar {
   const warnings: string[] = [];
@@ -28,17 +36,16 @@ function combine(
     ![1, 2, 4, 8, 16, 32, 64].includes(den)
   )
     return fail("Invalid time signature");
-  if (graces)
-    warnings.push(
-      graces + (graces === 1 ? " grace note omitted" : " grace notes omitted"),
-    );
+  if (unattached)
+    return fail("Grace notes without a following note in their voice");
+  const ornaments = new Map<number, Ornament[]>();
   const tick = (n: number) => Math.round(n * 960);
   const span = tick((beats * 4) / den);
   const groups = new Map<number, Tone[]>([[0, []]]);
   let end = 0;
   for (const a of attacks) {
     if (
-      a.notes.some(
+      [...a.notes, ...(a.graces ?? []).flatMap((g) => g.notes)].some(
         (n) =>
           !Number.isInteger(n.s) ||
           n.s < 1 ||
@@ -60,6 +67,11 @@ function combine(
     )
       return fail("Invalid note duration");
     end = Math.max(end, until);
+    if (a.graces?.length) {
+      const list = ornaments.get(at) ?? [];
+      list.push({ strings: a.notes.map((n) => n.s), steps: a.graces });
+      ornaments.set(at, list);
+    }
     const group = groups.get(at) ?? [];
     for (const n of a.notes) {
       const prior = group.find(
@@ -128,7 +140,11 @@ function combine(
       if (n.hold === length) delete n.hold;
       else n.hold = n.hold! / 960;
     }
-    items.push({ length: length / 960, notes });
+    items.push({
+      length: length / 960,
+      notes,
+      ...(ornaments.has(at) ? { ornaments: ornaments.get(at) } : {}),
+    });
   }
   return { beats, den, items, warnings: [...new Set(warnings)] };
 }
@@ -160,6 +176,7 @@ export function fromAlpha(score: AlphaScore): Part[] {
   return score.tracks.flatMap((track) =>
     track.staves.flatMap((staff) => {
       if (staff.tuning?.join() !== "64,59,55,50,45,40" || staff.capo) return [];
+      const queues = new Map<number, RawGrace[]>();
       return [
         {
           title: score.title,
@@ -167,25 +184,37 @@ export function fromAlpha(score: AlphaScore): Part[] {
           tempo: score.tempo,
           bars: staff.bars.map((bar, i) => {
             const meta = score.masterBars[i],
-              voices = bar.voices.filter((v) => !v.isEmpty && v.beats.length);
+              voices = bar.voices;
             const attacks: Attack[] = [];
-            let graces = 0;
-            for (const voice of voices) {
+            for (const [voiceIndex, voice] of voices.entries()) {
+              if (voice.isEmpty) continue;
               let cursor = 0;
+              const pending = queues.get(voiceIndex) ?? [];
+              queues.set(voiceIndex, pending);
               for (const beat of voice.beats) {
+                const notes = beat.notes.map((n) => ({
+                  s: 7 - n.string,
+                  f: n.fret,
+                  dead: n.isDead,
+                }));
+                // alphaTab GraceType: OnBeat=1, BeforeBeat=2, BendGrace=3.
                 if (beat.graceType || beat.displayDuration === 0) {
-                  graces += beat.notes.length;
+                  if (notes.length)
+                    pending.push({
+                      placement:
+                        beat.graceType === 1 || beat.graceType === 3
+                          ? "on"
+                          : "before",
+                      notes,
+                    });
                   continue;
                 }
                 const at = beat.displayStart ?? cursor;
                 attacks.push({
                   at: at / 960,
                   length: beat.displayDuration / 960,
-                  notes: beat.notes.map((n) => ({
-                    s: 7 - n.string,
-                    f: n.fret,
-                    dead: n.isDead,
-                  })),
+                  notes,
+                  graces: notes.length ? pending.splice(0) : undefined,
                 });
                 cursor = at + beat.displayDuration;
               }
@@ -194,7 +223,9 @@ export function fromAlpha(score: AlphaScore): Part[] {
               meta.timeSignatureNumerator,
               meta.timeSignatureDenominator,
               attacks,
-              graces,
+              i === staff.bars.length - 1
+                ? [...queues.values()].reduce((s, v) => s + v.length, 0)
+                : 0,
               !!meta.isAnacrusis || i === 0,
             );
           }),
@@ -219,7 +250,9 @@ export function musicXml(xml: string): Part[] {
       den = 4,
       octaves = 0,
       chromatic = 0;
-    const bars = [...part.querySelectorAll("measure")].map((bar, index) => {
+    const pending = new Map<string, RawGrace[]>();
+    const measures = [...part.querySelectorAll("measure")];
+    const bars = measures.map((bar, index) => {
       const value = (selector: string, otherwise: number) =>
         Number(bar.querySelector(selector)?.textContent || otherwise);
       octaves = value("transpose octave-change", octaves);
@@ -228,8 +261,7 @@ export function musicXml(xml: string): Part[] {
       beats = value("time beats", beats);
       den = value("time beat-type", den);
       const attacks: Attack[] = [];
-      let cursor = 0,
-        graces = 0;
+      let cursor = 0;
       const fail = (problem: string): Bar => ({
         beats,
         den,
@@ -240,13 +272,16 @@ export function musicXml(xml: string): Part[] {
         return fail("Unpitched notation needs a pitched guitar part");
       for (const n of bar.children) {
         if (!["note", "backup", "forward"].includes(n.localName)) continue;
-        if (n.querySelector("grace")) {
-          graces++;
-          continue;
-        }
-        const length =
-          Number(n.querySelector("duration")?.textContent) / divisions;
-        if (!Number.isFinite(length) || length <= 0)
+        const grace = n.querySelector("grace");
+        const voice =
+          (n.querySelector("staff")?.textContent ?? "1") +
+          "/" +
+          (n.querySelector("voice")?.textContent ?? "1");
+        const queue = pending.get(voice) ?? [];
+        const length = grace
+          ? 0
+          : Number(n.querySelector("duration")?.textContent) / divisions;
+        if (!grace && (!Number.isFinite(length) || length <= 0))
           return fail("Invalid MusicXML duration");
         if (n.localName === "backup") {
           cursor -= length;
@@ -259,13 +294,43 @@ export function musicXml(xml: string): Part[] {
         }
         const prior = attacks.at(-1),
           chord = !!n.querySelector("chord");
-        if (chord && (!prior || length > prior.length))
+        if (!grace && chord && (!prior || length > prior.length))
           return fail("Chord member exceeds the leading note");
-        const at = chord ? prior!.at : cursor;
+        const at = chord && !grace ? prior!.at : cursor;
         if (!chord) cursor += length;
         const item: Attack = { at, length, notes: [] };
-        attacks.push(item);
+        if (!grace) attacks.push(item);
         if (n.querySelector("rest")) continue;
+        let occupied: Tone[];
+        if (grace) {
+          if (!chord) {
+            const previous = Number(grace.getAttribute("steal-time-previous"));
+            const following = Number(
+              grace.getAttribute("steal-time-following"),
+            );
+            const pct = previous || following;
+            const placement =
+              previous > 0
+                ? "before"
+                : following > 0 || grace.getAttribute("slash") === "no"
+                  ? "on"
+                  : "before";
+            queue.push({
+              placement,
+              notes: [],
+              ...(pct > 0 && pct <= 100 ? { fraction: pct / 100 } : {}),
+            });
+            pending.set(voice, queue);
+          }
+          if (!queue.length) return fail("Missing leading grace note");
+          occupied = queue.at(-1)!.notes;
+        } else {
+          occupied = attacks.filter((a) => a.at === at).flatMap((a) => a.notes);
+          if (queue.length) {
+            item.graces = queue;
+            pending.delete(voice);
+          }
+        }
         const string = n.querySelector("technical string"),
           fret = n.querySelector("technical fret");
         let s = Number(string?.textContent),
@@ -280,22 +345,22 @@ export function musicXml(xml: string): Part[] {
             12 * octaves +
             chromatic;
           const open = tunings.Standard.findLastIndex(
-            (v, i) =>
-              v <= m &&
-              !attacks.some(
-                (a) => a.at === at && a.notes.some((x) => x.s === 6 - i),
-              ),
+            (v, i) => v <= m && !occupied.some((x) => x.s === 6 - i),
           );
           s = 6 - open;
           f = m - tunings.Standard[open];
         }
-        item.notes.push({ s, f });
+        if (grace) occupied.push({ s, f });
+        else if (chord && prior && prior.length === length) {
+          prior.notes.push({ s, f });
+          attacks.pop();
+        } else item.notes.push({ s, f });
       }
       return combine(
         beats,
         den,
         attacks,
-        graces,
+        index === measures.length - 1 ? pending.size : 0,
         index === 0 || bar.getAttribute("implicit") === "yes",
       );
     });
@@ -364,7 +429,7 @@ export function passage(
     let elapsed = 0,
       units = 0;
     const events: Event[] = b.items.map((item) => {
-      const notes: Position[] = item.notes.map(({ s, f, dead, hold }) => {
+      const position = ({ s, f, dead, hold }: Tone): Position => {
         if (
           !Number.isInteger(f) ||
           !Number.isInteger(s) ||
@@ -390,7 +455,8 @@ export function passage(
           finger: 0,
           ...(hold ? { hold: ((hold * pulse) / 4) * sub } : {}),
         };
-      });
+      };
+      const notes = item.notes.map(position);
       elapsed += ((item.length * pulse) / 4) * sub;
       const duration = Math.round(elapsed) - units;
       units += duration;
@@ -398,6 +464,17 @@ export function passage(
         throw Error("Measure " + (start + i) + " · Invalid rhythmic duration.");
       return {
         notes,
+        ...(item.ornaments
+          ? {
+              ornaments: item.ornaments.map((o) => ({
+                ...o,
+                steps: o.steps.map((g) => ({
+                  ...g,
+                  notes: g.notes.map(position),
+                })),
+              })),
+            }
+          : {}),
         duration,
         kind: !notes.length
           ? "rest"

@@ -2,6 +2,8 @@ import type { Study, Timed } from "./score";
 import type { Entry } from "../progress";
 export type Hit = { ms: number; notes: number[] };
 export type Result = {
+  graceHeard?: number;
+  graceTotal?: number;
   correct: number;
   expected: number;
   wrong: number;
@@ -23,7 +25,14 @@ export function assess(
 ): Result {
   const ref = events
     .filter((e) => e.event.kind === "strike")
-    .map((e) => ({ ms: e.ms, notes: e.event.notes.map((n) => n.midi) }));
+    .map((e) => ({
+      grace: e.grace,
+      ms: e.ms,
+      notes: e.event.notes.map((n) => n.midi),
+    }));
+  const same = (a: number[], b: number[]) =>
+    a.length === b.length && a.every((x) => b.includes(x));
+  const graceTotal = ref.filter((x) => x.grace).length;
   const tolerance = Math.min(180, step * 0.49);
   const n = ref.length,
     m = heard.length;
@@ -36,20 +45,31 @@ export function assess(
         move[i][j] = 2;
         continue;
       }
+      // Ornament attacks can be shorter than the detector's stable window.
+      // Let the alignment skip one without charging a missing principal note.
+      const target = ref[i - 1];
+      const skip = target.grace ? 0 : 1;
       if (!j) {
-        score[i][j] = i;
+        score[i][j] = score[i - 1][j] + skip;
         move[i][j] = 1;
         continue;
       }
       const d = Math.abs(heard[j - 1].ms - latency - ref[i - 1].ms);
+      const window = target.grace ? Math.min(65, tolerance) : tolerance;
+      const matches = same(target.notes, heard[j - 1].notes);
+      const cost =
+        d > window || (!matches && target.grace)
+          ? Infinity
+          : d / window + (matches ? 0 : graceTotal ? 1.05 : 0);
       const options = [
-        d <= tolerance ? score[i - 1][j - 1] + d / tolerance : Infinity,
-        score[i - 1][j] + 1,
+        score[i - 1][j - 1] + cost,
+        score[i - 1][j] + skip,
         score[i][j - 1] + 1,
       ];
       score[i][j] = Math.min(...options);
       move[i][j] = options.indexOf(score[i][j]);
     }
+  let graceHeard = 0;
   let i = n,
     j = m,
     correct = 0,
@@ -61,8 +81,7 @@ export function assess(
   while (i || j) {
     const action = move[i][j];
     if (action === 1) {
-      i--;
-      missed++;
+      if (!ref[--i].grace) missed++;
       continue;
     }
     if (action === 2) {
@@ -72,11 +91,12 @@ export function assess(
     }
     const a = ref[--i],
       b = heard[--j];
+    if (a.grace) {
+      graceHeard++;
+      continue;
+    }
     offsets[i] = Math.round(b.ms - latency - a.ms);
-    if (
-      a.notes.length === b.notes.length &&
-      a.notes.every((x) => b.notes.includes(x))
-    ) {
+    if (same(a.notes, b.notes)) {
       correct++;
       if (a.notes.length > 1) chordsRight++;
     } else wrong++;
@@ -88,21 +108,29 @@ export function assess(
   const drift = times.length > 1 ? times.at(-1)! - times[0] : 0;
   return {
     correct,
-    expected: n,
+    expected: n - graceTotal,
+    ...(graceTotal ? { graceTotal, graceHeard } : {}),
     wrong,
     extra,
     missed,
     bias: Math.round(bias),
     jitter: Math.round(jitter),
     drift,
-    chords: ref.filter((x) => x.notes.length > 1).length,
+    chords: ref.filter((x) => !x.grace && x.notes.length > 1).length,
     chordsRight,
-    offsets,
-    uncertain: !n || times.length < n * 0.5,
+    offsets: offsets.filter((_, k) => !ref[k].grace),
+    uncertain: n === graceTotal || times.length < (n - graceTotal) * 0.5,
   };
 }
 export const reliable = (events: Timed[], step: number) =>
   events.length <= 256 &&
+  // Split voice entries closer than the mic can separate need manual review.
+  !events.some(
+    (e, i) =>
+      e.anchor !== undefined &&
+      !e.grace &&
+      events.slice(0, i).some((p) => !p.grace && p.anchor === e.anchor),
+  ) &&
   events.every(
     (x) =>
       x.event.kind === "rest" ||

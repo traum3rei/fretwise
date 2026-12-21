@@ -157,13 +157,15 @@ it("navigates, passes a lesson and stores attempts", async () => {
   picker()!.dispatchEvent(new Event("change", { bubbles: true }));
   await vi.waitFor(() => expect(button("Save and practice")).toBeTruthy());
   expect(document.body.textContent).toContain("120 of 120 measures");
-  expect(document.body.textContent).toContain("grace note omitted");
+  expect(document.body.textContent).toContain("120 grace attacks included");
   await click("Save and practice");
   expect(document.querySelector(".trainer h1")?.textContent).toContain(
     "Sunrise",
   );
   const shelf = JSON.parse(localStorage.getItem("fretwise.shelf.guest")!);
   expect(shelf.clips[0].study.bars).toHaveLength(120);
+  expect(document.querySelector(".score .grace strong")?.textContent).toBe("3");
+  await click("Next");
   await click("Next");
   expect(document.querySelector(".score")?.textContent).toContain("M120");
   scheduled.length = 0;
@@ -173,13 +175,21 @@ it("navigates, passes a lesson and stores attempts", async () => {
   expect(scheduled.length).toBeLessThan(5);
   scheduled.length = 0;
   seconds += 300;
+  // At this simulated barline the grace sounds 90 ms ahead of both
+  // the metronome and the principal note.
+  await vi.waitFor(() => expect(scheduled).toHaveLength(3));
+  const times = scheduled
+    .map((t) => Math.round((t - seconds) * 1000))
+    .sort((a, b) => a - b);
+  expect(times).toEqual([0, 90, 90]);
   await vi.waitFor(() =>
-    expect(scheduled.some((t) => t >= seconds && t < seconds + 0.61)).toBe(
-      true,
-    ),
+    expect(document.querySelector(".grace[aria-current=true]")).toBeTruthy(),
   );
+  seconds += 0.1;
   await vi.waitFor(() =>
-    expect(document.querySelector(".score [aria-current=true]")).toBeTruthy(),
+    expect(
+      document.querySelector(".score .track:not(.grace)[aria-current=true]"),
+    ).toBeTruthy(),
   );
   await click("Stop");
   expect(shelf.songs).toHaveLength(1);
