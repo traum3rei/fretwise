@@ -387,3 +387,151 @@ it("does not grant retention from a successful day before a lapse", () => {
   ];
   expect(recall(row).mastered).toBe(false);
 });
+
+it("imports a whole alphaTab track with grace beats, rests and simultaneous voices", () => {
+  const bass = { string: 1, fret: 0, isDead: false },
+    top = { string: 6, fret: 3, isDead: false };
+  const voices = [
+    { isEmpty: false, beats: [{ displayDuration: 3840, notes: [bass] }] },
+    {
+      isEmpty: false,
+      beats: [
+        { displayDuration: 0, notes: [top] },
+        { displayDuration: 120, graceType: 1, notes: [top] },
+        { displayDuration: 960, notes: [top] },
+        { displayDuration: 960, notes: [] },
+        { displayDuration: 1920, notes: [{ ...top, fret: 5 }] },
+      ],
+    },
+  ];
+  const [p] = fromAlpha({
+    title: "Study",
+    tempo: 60,
+    masterBars: Array.from({ length: 128 }, () => ({
+      timeSignatureNumerator: 4,
+      timeSignatureDenominator: 4,
+    })),
+    tracks: [
+      {
+        name: "Guitar",
+        staves: [
+          {
+            capo: 0,
+            tuning: [64, 59, 55, 50, 45, 40],
+            bars: Array.from({ length: 128 }, (_, i) => ({
+              voices: i === 9 ? [] : voices,
+            })),
+          },
+        ],
+      },
+    ],
+  });
+  const s = passage(p, 1, 128, "long", 0);
+  expect(s.source?.warnings[0]).toContain("2 grace notes");
+  expect(s.bars[0][0].notes.map((n) => n.midi)).toEqual([40, 67]);
+  expect(s.bars[0][0].notes[0].hold).toBe(4);
+  expect(s.bars[9][0].kind).toBe("rest");
+  expect(timeline(s, 60, s.sub).duration).toBe(512000);
+  expect(timeline(s, 60, s.sub, 100, 119).duration).toBe(80000);
+  expect(passage(p, 12, 120, "partial", 0).source?.first).toBe(12);
+});
+it("collapses duplicate notes and revoices playable overlaps without changing pitch", () => {
+  const notes = [7, 7, 0].map((fret) => ({ string: 1, fret, isDead: false }));
+  const [p] = fromAlpha({
+    title: "Study",
+    tempo: 60,
+    masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }],
+    tracks: [
+      {
+        name: "Guitar",
+        staves: [
+          {
+            capo: 0,
+            tuning: [64, 59, 55, 50, 45, 40],
+            bars: [
+              {
+                voices: [
+                  { isEmpty: false, beats: [{ displayDuration: 3840, notes }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const s = passage(p, 1, 1, "chord", 0);
+  expect(s.bars[0][0].notes.map((n) => [n.s, n.midi])).toEqual([
+    [5, 47],
+    [6, 40],
+  ]);
+  expect(s.source?.warnings[0]).toContain("revoiced");
+});
+it("aligns MusicXML voices across a pickup and changing meter", () => {
+  vi.stubGlobal("DOMParser", new JSDOM().window.DOMParser);
+  const note = (step: string, n: number) =>
+    "<note><pitch><step>" +
+    step +
+    "</step><octave>4</octave></pitch><duration>" +
+    n +
+    "</duration></note>";
+  const xml =
+    "<score-partwise><part><measure>" +
+    note("C", 1) +
+    "</measure><measure><attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes>" +
+    note("C", 3) +
+    "<backup><duration>3</duration></backup>" +
+    note("E", 1) +
+    note("G", 2) +
+    "</measure><measure><attributes><time><beats>5</beats><beat-type>8</beat-type></time><divisions>2</divisions></attributes>" +
+    note("A", 5) +
+    "</measure></part></score-partwise>";
+  const s = passage(musicXml(xml)[0], 1, 3, "pickup", 0);
+  const plan = timeline(s, 60, s.sub);
+  expect(plan.events.map((e) => e.ms)).toEqual([0, 1000, 2000, 4000]);
+  expect(plan.duration).toBe(6500);
+  expect(plan.events[1].event.notes.map((n) => n.midi)).toEqual([60, 64]);
+  expect(timeline(s, 60, s.sub, 1, 2).duration).toBe(5500);
+  vi.unstubAllGlobals();
+});
+it("isolates impossible string collisions and only replaces them with explicit consent", () => {
+  const base = {
+    displayDuration: 3840,
+    notes: [{ string: 1, fret: 0, isDead: false }],
+  };
+  const [p] = fromAlpha({
+    title: "Study",
+    tempo: 60,
+    masterBars: Array(3).fill({
+      timeSignatureNumerator: 4,
+      timeSignatureDenominator: 4,
+    }),
+    tracks: [
+      {
+        name: "Guitar",
+        staves: [
+          {
+            capo: 0,
+            tuning: [64, 59, 55, 50, 45, 40],
+            bars: [
+              base,
+              {
+                ...base,
+                notes: [...base.notes, { string: 1, fret: 2, isDead: false }],
+              },
+              base,
+            ].map((beat) => ({ voices: [{ isEmpty: false, beats: [beat] }] })),
+          },
+        ],
+      },
+    ],
+  });
+  expect(() => passage(p, 1, 3, "problem", 0)).toThrow(
+    /Measure 2.*Conflicting/,
+  );
+  const s = passage(p, 1, 3, "rest", 0, true);
+  expect(s.bars[1][0].kind).toBe("rest");
+  expect(timeline(s, 60, s.sub).duration).toBe(12000);
+  expect(s.source?.warnings[0]).toContain("M2");
+  expect(() => passage(p, 1, 3, "problem", 0)).toThrow();
+});

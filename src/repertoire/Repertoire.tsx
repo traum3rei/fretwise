@@ -99,6 +99,24 @@ export default function Repertoire({
     )
     .sort((a, b) => rank(b) - rank(a));
   const part = parts[track];
+  const [restConsent, consent] = useState<{
+    part: Part;
+    start: number;
+    end: number;
+  }>();
+  const countRests =
+    !!restConsent &&
+    restConsent.part === part &&
+    restConsent.start === start &&
+    restConsent.end === end;
+  const adjusted =
+    part?.bars
+      .slice(start - 1, end)
+      .flatMap((b, i) =>
+        b.problem || b.warnings?.length ? [{ measure: start + i, bar: b }] : [],
+      ) ?? [];
+  const problems = adjusted.filter((x) => x.bar.problem);
+
   async function loadOriginal(original: Original) {
     wait(true);
     warn("");
@@ -111,7 +129,7 @@ export default function Repertoire({
       load(decoded);
       choose(0);
       from(1);
-      to(1);
+      to(decoded[0].bars.length);
     } catch (e) {
       warn(String(e));
     } finally {
@@ -130,11 +148,22 @@ export default function Repertoire({
             end,
             "clip-" + crypto.randomUUID(),
             tag,
+            countRests,
           )
         : undefined;
       const change: Partial<Shelf> = {};
       if (!song) change.songs = [target];
       if (study) change.clips = [{ song: target.id, study }];
+      if (
+        cloud &&
+        study &&
+        new Blob([
+          JSON.stringify({ song: target.id, study }).replace(/([,:])/g, "$1 "),
+        ]).size >= 2000000
+      )
+        throw Error(
+          "This passage exceeds the private library’s 2 MB record limit. Select a smaller range or save the original file only.",
+        );
       if (cloud && source) {
         const id = await upload(user, source);
         change.files = [{ song: target.id, id, name: source.name }];
@@ -151,9 +180,9 @@ export default function Repertoire({
         search("");
         title("");
         artist("");
-        if (study) open(study);
-        window.scrollTo(0, 0);
       }
+      if (study) open(study);
+      window.scrollTo(0, 0);
     } catch (e) {
       warn(String(e));
     } finally {
@@ -257,7 +286,7 @@ export default function Repertoire({
             {cloud
               ? "Saving uploads the complete file to your private account. Open it on another device to choose new measures."
               : "Guest passages stay here. Sign in before importing to save full files across devices."}{" "}
-            Use a standard six-string part with one voice and complete measures.
+            Choose a standard-tuned six-string part.
           </p>
           <label>
             Choose a Guitar Pro or MusicXML file · up to 5 MB
@@ -285,7 +314,7 @@ export default function Repertoire({
                     );
                   choose(0);
                   from(1);
-                  to(1);
+                  to(parsed[0].bars.length);
                   fileSelected(file);
                   load(parsed);
                 } catch (e) {
@@ -330,7 +359,7 @@ export default function Repertoire({
                   set={(v) => {
                     choose(v);
                     from(1);
-                    to(1);
+                    to(parts[v].bars.length);
                   }}
                 />
                 <Select
@@ -363,10 +392,57 @@ export default function Repertoire({
                   />
                 </label>
               </div>
+              <div className="row">
+                <button
+                  onClick={() => {
+                    from(1);
+                    to(part.bars.length);
+                  }}
+                >
+                  Whole track
+                </button>
+                <small>
+                  {Math.max(0, end - start + 1)} of {part.bars.length} measures
+                </small>
+              </div>
+              {adjusted.length > 0 && (
+                <details open={adjusted.length <= 4}>
+                  <summary>
+                    Score adjustments · {adjusted.length} measures
+                  </summary>
+                  {adjusted.map(({ bar, measure }) => (
+                    <p key={measure}>
+                      M{measure} · {bar.problem ?? bar.warnings?.join(", ")}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {problems.length > 0 && (
+                <>
+                  <p role="alert">
+                    Measure {problems[0].measure} · {problems[0].bar.problem}.
+                    Select another range or count through unreadable measures.
+                  </p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={countRests}
+                      onChange={(e) =>
+                        consent(
+                          e.target.checked ? { part, start, end } : undefined,
+                        )
+                      }
+                    />{" "}
+                    Replace {problems.length} unreadable{" "}
+                    {problems.length === 1 ? "measure" : "measures"} with
+                    counted rests in this practice copy
+                  </label>
+                </>
+              )}
               <small>
-                Choose up to eight measures per practice passage. Check
-                positions against the original. Fingerings, ornaments, repeats
-                and tempo changes are omitted.
+                Practice the whole track or select a range. Check positions
+                against the original. Fingerings, ornaments, repeats and tempo
+                changes are omitted.
               </small>
               <div className="row">
                 {source && cloud && (
@@ -379,10 +455,14 @@ export default function Repertoire({
                 )}
                 <button
                   className="primary"
-                  disabled={busy || (!song && !name.trim())}
+                  disabled={
+                    busy ||
+                    (!song && !name.trim()) ||
+                    (problems.length > 0 && !countRests)
+                  }
                   onClick={() => void commit(true)}
                 >
-                  {song ? "Save passage" : "Save and practice"}
+                  Save and practice
                 </button>
               </div>
             </>

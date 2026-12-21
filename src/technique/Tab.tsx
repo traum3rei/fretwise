@@ -1,21 +1,33 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { note, tunings } from "../theory";
 import { gestures, type Timed } from "./score";
 export function Tab({
-  events,
+  origin = 1,
+  events: all,
   index,
   division,
 }: {
+  origin?: number;
   events: Timed[];
   index: number;
   division: number;
 }) {
+  const [offset, browse] = useState(0);
+  const size = 96;
+  const start =
+    index < 0
+      ? offset < all.length
+        ? offset
+        : 0
+      : Math.max(0, Math.floor(index / 64) * 64 - 12);
+  const events = all.slice(start, start + size);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current,
       active = el?.querySelector<HTMLElement>("[aria-current=true]");
     if (el && active) el.scrollLeft = active.offsetLeft - el.clientWidth * 0.35;
-  }, [index]);
+    else if (el) el.scrollLeft = 0;
+  }, [index, start]);
   const width = Math.max(
     58,
     ...events.map(
@@ -27,6 +39,25 @@ export function Tab({
   );
   return (
     <>
+      {all.length > size && index < 0 && (
+        <div className="between">
+          <button
+            disabled={!start}
+            onClick={() => browse(Math.max(0, start - size))}
+          >
+            Previous
+          </button>
+          <small>
+            Measures {events[0].bar + origin}–{events.at(-1)!.bar + origin}
+          </small>
+          <button
+            disabled={start + size >= all.length}
+            onClick={() => browse(start + size)}
+          >
+            Next
+          </button>
+        </div>
+      )}
       <div className="score" ref={ref} aria-label="Rhythmic guitar tablature">
         <div className="track fixed">
           <small>Beat</small>
@@ -42,17 +73,17 @@ export function Tab({
             e.kind === "body" ? "Hit" : e.kind === "rest" ? "Rest" : hand;
           return (
             <div
-              key={i}
-              style={{ width: width * e.duration }}
+              key={i + start}
+              style={{ width: width * Math.min(6, e.duration) }}
               className={
                 "track " +
                 (unit === 0 ? "boundary" : unit % division === 0 ? "pulse" : "")
               }
-              aria-current={i === index}
+              aria-current={i + start === index}
             >
               <small>
                 {unit === 0
-                  ? "M" + (bar + 1) + " · 1"
+                  ? "M" + (bar + origin) + " · 1"
                   : unit % division === 0
                     ? 1 + unit / division
                     : "·"}
@@ -68,7 +99,7 @@ export function Tab({
                   <div key={s} className="wire">
                     {n && (
                       <strong>
-                        {e.kind === "mute"
+                        {e.kind === "mute" || n.hand === "X"
                           ? "×"
                           : n.hand === "N"
                             ? "‹" + n.f + "›"

@@ -53,6 +53,7 @@ export const gestures: Record<Hand, string> = {
   F: "hammer from silence",
 };
 export type Position = {
+  hold?: number;
   s: number;
   f: number;
   finger: number;
@@ -67,6 +68,12 @@ export type Event = {
   kind: "rest" | "strike" | "mute" | "body";
 };
 export type Study = {
+  source?: {
+    first: number;
+    pulse: number;
+    meters: [number, number][];
+    warnings: string[];
+  };
   id: string;
   group: number;
   title: string;
@@ -202,9 +209,9 @@ export function timeline(
     last >= study.bars.length
   )
     throw Error("Invalid loop");
-  const bars = variation(study, shift);
-  const step = 60000 / bpm / division,
-    units = study.meter[0] * study.sub;
+  const bars = shift === 0 ? study.bars : variation(study, shift);
+  const step = 60000 / bpm / division;
+  let units = 0;
   const events: Timed[] = [];
   for (let bar = first; bar <= last; bar++) {
     let unit = 0;
@@ -213,13 +220,14 @@ export function timeline(
         event,
         bar,
         unit,
-        ms: ((bar - first) * units + unit) * step,
+        ms: (units + unit) * step,
         length: event.duration * step,
       });
       unit += event.duration;
     }
+    units += unit;
   }
-  const duration = (last - first + 1) * units * step;
+  const duration = units * step;
   const notes = events.reduce(
     (a, x) => a + (x.event.kind === "strike" ? x.event.notes.length : 0),
     0,

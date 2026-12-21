@@ -53,6 +53,7 @@ it("navigates, passes a lesson and stores attempts", async () => {
     setTimeout(fn, 10),
   );
   vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  const scheduled: number[] = [];
   const fakeParam = {
     setValueAtTime() {},
     linearRampToValueAtTime() {},
@@ -69,7 +70,9 @@ it("navigates, passes a lesson and stores attempts", async () => {
         return {
           frequency: { ...fakeParam, value: 0 },
           connect: (g: unknown) => g,
-          start() {},
+          start(at: number) {
+            scheduled.push(at);
+          },
           stop() {},
         };
       }
@@ -143,17 +146,42 @@ it("navigates, passes a lesson and stores attempts", async () => {
   await click("Repertoire");
   await click(action);
   const xml =
-    "<score-partwise><part><measure><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration></note></measure></part></score-partwise>";
+    "<score-partwise><part>" +
+    "<measure><note><grace/><pitch><step>D</step><octave>4</octave></pitch></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration></note></measure>".repeat(
+      120,
+    ) +
+    "</part></score-partwise>";
   Object.defineProperty(picker()!, "files", {
     value: [new File([xml], "Sunrise.musicxml")],
   });
   picker()!.dispatchEvent(new Event("change", { bubbles: true }));
   await vi.waitFor(() => expect(button("Save and practice")).toBeTruthy());
+  expect(document.body.textContent).toContain("120 of 120 measures");
+  expect(document.body.textContent).toContain("grace note omitted");
   await click("Save and practice");
   expect(document.querySelector(".trainer h1")?.textContent).toContain(
     "Sunrise",
   );
   const shelf = JSON.parse(localStorage.getItem("fretwise.shelf.guest")!);
+  expect(shelf.clips[0].study.bars).toHaveLength(120);
+  await click("Next");
+  expect(document.querySelector(".score")?.textContent).toContain("M120");
+  scheduled.length = 0;
+  await click("Listen");
+  await wait();
+  expect(scheduled.length).toBeGreaterThan(0);
+  expect(scheduled.length).toBeLessThan(5);
+  scheduled.length = 0;
+  seconds += 300;
+  await vi.waitFor(() =>
+    expect(scheduled.some((t) => t >= seconds && t < seconds + 0.61)).toBe(
+      true,
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(document.querySelector(".score [aria-current=true]")).toBeTruthy(),
+  );
+  await click("Stop");
   expect(shelf.songs).toHaveLength(1);
   expect(shelf.clips[0].song).toBe(shelf.songs[0].id);
 });

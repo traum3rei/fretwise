@@ -1,5 +1,5 @@
 import type { PracticeSetup } from "../repertoire/library";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { add } from "../store";
 import { Board } from "../board";
 import { useMic } from "../audio";
@@ -83,7 +83,10 @@ export function Trainer({
   const sessionTakes = recent.filter((x) => x.session === session);
   const slow = mode === "Contrast" && state.round % 2 === 0;
   const bpm = slow ? Math.max(30, Math.round(state.bpm * 0.7)) : state.bpm;
-  const plan = timeline(study, bpm, division, first, last, shift);
+  const plan = useMemo(
+    () => timeline(study, bpm, division, first, last, shift),
+    [study, bpm, division, first, last, shift],
+  );
   const burst = mode === "Burst";
   const [repeats, repeatCount] = useState(setup?.repeats ?? 1);
   const setupKey = JSON.stringify({
@@ -120,15 +123,19 @@ export function Trainer({
         ? 1
         : repeats;
   const length = burst ? Math.min(plan.duration, 2 * plan.beat) : plan.duration;
-  const events = Array.from({ length: cycles }, (_, k) =>
-    plan.events
-      .filter((e) => e.ms < length - 0.1)
-      .map((e) => ({
-        ...e,
-        ms: e.ms + k * length,
-        length: Math.min(e.length, length - e.ms),
-      })),
-  ).flat();
+  const events = useMemo(
+    () =>
+      Array.from({ length: cycles }, (_, k) =>
+        plan.events
+          .filter((e) => e.ms < length - 0.1)
+          .map((e) => ({
+            ...e,
+            ms: e.ms + k * length,
+            length: Math.min(e.length, length - e.ms),
+          })),
+      ).flat(),
+    [plan, length, cycles],
+  );
   const duration = length * cycles;
   const nps =
     (events.reduce(
@@ -158,6 +165,8 @@ export function Trainer({
     );
   const locked = phase !== "idle";
   const played = sessionTakes.reduce((a, x) => a + x.ms, 0);
+  const origin = study.source?.first ?? 1;
+  const playingBar = events[index]?.bar ?? first;
   const countLabel = (study.meter[0] * study.sub) / division;
   const delta = mode === "Burst" ? Math.max(3, rest) : rest;
   function silence() {
@@ -233,14 +242,16 @@ export function Trainer({
     transport.current = tr;
     stage(guide ? "listen" : "play");
     attemptStart.current = performance.now();
+    let current = 0;
     function tick() {
       const ms = tr.elapsed();
       if (ms < 0) {
         prompt("Count in · " + Math.ceil(-ms / plan.beat));
         highlight(-1);
       } else if (ms < duration) {
-        const i = events.findLastIndex((e) => e.ms <= ms);
-        highlight(i % (events.length / cycles));
+        while (current + 1 < events.length && events[current + 1].ms <= ms)
+          current++;
+        highlight(current % (events.length / cycles));
         prompt(
           (guide ? "Listen" : "Play") +
             " · " +
@@ -341,7 +352,20 @@ export function Trainer({
         </div>
         <div className="between">
           <b>
-            {countLabel}/{study.meter[1]} · {division} per click
+            {study.source
+              ? "M" +
+                (origin + playingBar) +
+                " · " +
+                study.source.meters[playingBar].join("/") +
+                " · 1/" +
+                study.source.pulse +
+                " click"
+              : countLabel +
+                "/" +
+                study.meter[1] +
+                " · " +
+                division +
+                " per click"}
           </b>
           <span role="status">
             {phase === "break"
@@ -349,7 +373,19 @@ export function Trainer({
               : cue || state.wins + " / " + needed + " steady"}
           </span>
         </div>
+        {!!study.source?.warnings.length && (
+          <details>
+            <summary>
+              Score adjustments · {study.source.warnings.length} measures
+            </summary>
+            {study.source.warnings.map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+          </details>
+        )}
         <Tab
+          key={first + "-" + last}
+          origin={origin}
           events={events.slice(0, events.length / cycles)}
           index={index}
           division={division}
@@ -462,26 +498,28 @@ export function Trainer({
             value={target}
             set={goal}
           />
-          <Select
-            name="Notes per click"
-            values={study.divisions}
-            value={division}
-            set={divide}
-          />
+          {!study.source && (
+            <Select
+              name="Notes per click"
+              values={study.divisions}
+              value={division}
+              set={divide}
+            />
+          )}
           <Select
             name="From measure"
-            values={study.bars.map((_, i) => i + 1)}
-            value={first + 1}
+            values={study.bars.map((_, i) => i + origin)}
+            value={first + origin}
             set={(v) => {
-              from(v - 1);
-              to(Math.max(last, v - 1));
+              from(v - origin);
+              to(Math.max(last, v - origin));
             }}
           />
           <Select
             name="Through measure"
-            values={study.bars.map((_, i) => i + 1).slice(first)}
-            value={last + 1}
-            set={(v) => to(v - 1)}
+            values={study.bars.map((_, i) => i + origin).slice(first)}
+            value={last + origin}
+            set={(v) => to(v - origin)}
           />
           {study.shifts.length > 1 && (
             <Select

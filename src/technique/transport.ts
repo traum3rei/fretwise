@@ -15,7 +15,7 @@ export function schedule(
   const bus = ctx.createGain();
   bus.gain.value = volume / 100;
   bus.connect(ctx.destination);
-  const sources: OscillatorNode[] = [];
+  const sources = new Set<OscillatorNode>();
   function voice(
     ms: number,
     pitch: number,
@@ -36,42 +36,64 @@ export function schedule(
     osc.connect(gain).connect(bus);
     osc.start(t);
     osc.stop(t + d + 0.005);
-    sources.push(osc);
+    sources.add(osc);
+    osc.onended = () => sources.delete(osc);
   }
-  for (let i = -count; i * plan.beat < plan.duration - 0.1; i++) {
-    if (i < 0 || click) {
+  // Keep the Web Audio queue bounded even for whole tracks. Each written
+  // downbeat restarts the pulse, including after a pickup or meter change.
+  const boundaries = plan.events.filter((e) => e.unit === 0).map((e) => e.ms);
+  let bar = 0,
+    clickAt = -count * plan.beat,
+    next = 0;
+  function fill() {
+    const now = 1000 * (ctx.currentTime - start);
+    const until = Math.min(plan.duration - 0.001, now + 600);
+    while (clickAt <= until) {
+      const downbeat = Math.abs(clickAt - boundaries[bar]) < 0.001;
       const strong =
-        accent &&
-        (i === -count ||
-          plan.events.some(
-            (x) => x.unit === 0 && Math.abs(x.ms - i * plan.beat) < 1,
-          ));
-      voice(i * plan.beat, strong ? 111 : 103, 38, strong ? 0.28 : 0.15);
+        accent && (downbeat || Math.abs(clickAt + count * plan.beat) < 0.001);
+      if ((clickAt < -0.001 || click) && clickAt >= now - 30)
+        voice(clickAt, strong ? 111 : 103, 38, strong ? 0.28 : 0.15);
+      clickAt += plan.beat;
+      if (bar + 1 < boundaries.length && clickAt >= boundaries[bar + 1] - 0.001)
+        clickAt = boundaries[++bar];
     }
+    if (guide)
+      while (next < plan.events.length && plan.events[next].ms <= until) {
+        const { event: e, length, ms } = plan.events[next++];
+        if (ms < now - 30) continue;
+        if (e.kind === "rest") continue;
+        if (e.kind !== "strike") {
+          voice(ms, e.kind === "body" ? 44 : 73, 65, 0.4, 35);
+          continue;
+        }
+        for (const n of e.notes) {
+          if (n.hand === "X") {
+            voice(ms, 73, 65, 0.2, 35);
+            continue;
+          }
+          const d = e.art === "short" ? 0.4 : e.art === "ring" ? 1.5 : 1;
+          const begin =
+            n.hand === "B" ? n.midi - 2 : n.hand === "R" ? n.midi + 2 : n.midi;
+          voice(
+            ms,
+            begin,
+            Math.min(
+              plan.duration - ms,
+              n.hold ? n.hold * plan.step : length * d,
+            ),
+            (e.accent ? 0.42 : 0.27) / Math.sqrt(e.notes.length),
+            n.midi,
+          );
+        }
+      }
   }
-  if (guide)
-    for (const { event: e, length, ms } of plan.events) {
-      if (e.kind === "rest") continue;
-      if (e.kind !== "strike") {
-        voice(ms, e.kind === "body" ? 44 : 73, 65, 0.4, 35);
-        continue;
-      }
-      for (const n of e.notes) {
-        const d = e.art === "short" ? 0.4 : e.art === "ring" ? 1.5 : 1;
-        const begin =
-          n.hand === "B" ? n.midi - 2 : n.hand === "R" ? n.midi + 2 : n.midi;
-        voice(
-          ms,
-          begin,
-          length * d,
-          (e.accent ? 0.42 : 0.27) / Math.sqrt(e.notes.length),
-          n.midi,
-        );
-      }
-    }
+  fill();
+  const timer = setInterval(fill, 80);
   return {
     elapsed: () => 1000 * (ctx.currentTime - start),
     stop: () => {
+      clearInterval(timer);
       bus.disconnect();
       for (const osc of sources)
         try {
