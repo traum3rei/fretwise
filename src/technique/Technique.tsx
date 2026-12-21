@@ -17,9 +17,11 @@ const tabs = ["Courses", "Routines", "History"];
 export default function Technique({
   initial = -1,
   songs,
+  importScore,
   ear,
 }: {
   initial?: number;
+  importScore: (i: number) => void;
   songs: (i: number) => void;
   ear: (i: number) => void;
 }) {
@@ -64,6 +66,9 @@ export default function Technique({
       <div className="between title">
         <h1>Technique</h1>
         <div className="row">
+          <button className="primary" onClick={() => importScore(family)}>
+            Import Guitar Pro / MusicXML
+          </button>
           <button onClick={() => songs(family)}>Repertoire</button>
           {tabs.map((x, i) => (
             <button
@@ -122,6 +127,9 @@ export default function Technique({
               }
             >
               Train by ear
+            </button>
+            <button className="primary" onClick={() => importScore(family)}>
+              Import Guitar Pro / MusicXML
             </button>
             <button onClick={() => songs(family)}>Optional songs</button>
           </div>

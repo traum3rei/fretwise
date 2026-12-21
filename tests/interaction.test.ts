@@ -12,6 +12,7 @@ it("navigates, passes a lesson and stores attempts", async () => {
     "HTMLElement",
     "Node",
     "Event",
+    "DOMParser",
   ])
     vi.stubGlobal(k, dom.window[k]);
   window.scrollTo = () => {};
@@ -130,4 +131,29 @@ it("navigates, passes a lesson and stores attempts", async () => {
   );
   await click("Next phrase");
   expect(button("Major 2nd")).toBeFalsy();
+
+  await click("Technique");
+  const action = "Import Guitar Pro / MusicXML";
+  await vi.waitFor(() => expect(button(action)).toBeTruthy());
+  await click(action);
+  const picker = () =>
+    document.querySelector<HTMLInputElement>("input[type=file]");
+  await vi.waitFor(() => expect(picker()?.accept.split(",")).toContain(".gp5"));
+  expect(localStorage.getItem("fretwise.shelf.guest")).toBeNull();
+  await click("Repertoire");
+  await click(action);
+  const xml =
+    "<score-partwise><part><measure><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration></note></measure></part></score-partwise>";
+  Object.defineProperty(picker()!, "files", {
+    value: [new File([xml], "Sunrise.musicxml")],
+  });
+  picker()!.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(button("Save and practice")).toBeTruthy());
+  await click("Save and practice");
+  expect(document.querySelector(".trainer h1")?.textContent).toContain(
+    "Sunrise",
+  );
+  const shelf = JSON.parse(localStorage.getItem("fretwise.shelf.guest")!);
+  expect(shelf.songs).toHaveLength(1);
+  expect(shelf.clips[0].song).toBe(shelf.songs[0].id);
 });

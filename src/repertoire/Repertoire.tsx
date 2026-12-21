@@ -9,38 +9,28 @@ import { passage, type Part } from "./import";
 import { useData } from "../store";
 import { takes, best } from "../technique/training";
 import "../technique/technique.css";
-type Shelf = {
-  songs: Song[];
-  clips: { song: string; study: Study }[];
-  artist: string;
-  genre: string;
-  instrument: string;
-  level: number;
-};
-const empty: Shelf = {
-  songs: [],
-  clips: [],
-  artist: "",
-  genre: "",
-  instrument: "",
-  level: 5,
-};
+import { useLibrary } from "./useLibrary";
+import type { Original, Shelf } from "./library";
+import { discardUpload, upload, retrieve } from "./files";
 export default function Repertoire({
   initial = -1,
+  startImport = false,
   practice,
 }: {
   initial?: number;
+  startImport?: boolean;
   practice: (n: number) => void;
 }) {
-  const { user, rows } = useData(),
-    key = "fretwise.shelf." + user;
-  const [shelf, set] = useState<Shelf>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(key) ?? "null") || empty;
-    } catch {
-      return empty;
-    }
-  });
+  const { user, rows } = useData();
+  const { shelf, save: store, cloud, status, refresh } = useLibrary(user);
+  const [source, fileSelected] = useState<File>();
+  const syncStatus = cloud ? (
+    <div className="row">
+      <small role="status">{status}</small>
+      <button onClick={() => void refresh()}>Sync library</button>
+    </div>
+  ) : null;
+  const [importing, showImport] = useState(startImport);
   const [q, search] = useState(""),
     [focus, filter] = useState(initial),
     [song, select] = useState<Song>(),
@@ -56,14 +46,27 @@ export default function Repertoire({
     [busy, wait] = useState(false);
   const all = [...shelf.songs, ...songs];
   function save(p: Partial<Shelf>) {
-    const value = { ...shelf, ...p };
     try {
-      localStorage.setItem(key, JSON.stringify(value));
-      set(value);
+      store(p);
       warn("");
+      return true;
     } catch {
-      warn("Device storage full. Passage was not saved.");
+      warn("Device storage full. Changes were not saved.");
+      return false;
     }
+  }
+  function personalSong(): Song {
+    return {
+      id: crypto.randomUUID(),
+      title: name.trim(),
+      artist: by || "Personal",
+      groups: [tag],
+      level: shelf.level,
+      genre: shelf.genre || "Other",
+      instrument: shelf.instrument || "Guitar",
+      focus: "Choose an authorized passage to study.",
+      link: "",
+    };
   }
   const rank = (x: Song) =>
     Number(x.genre === shelf.genre) +
@@ -96,61 +99,168 @@ export default function Repertoire({
     )
     .sort((a, b) => rank(b) - rank(a));
   const part = parts[track];
-  if (clip) return <Trainer study={clip} back={() => open(undefined)} />;
-  if (song)
+  async function loadOriginal(original: Original) {
+    wait(true);
+    warn("");
+    load([]);
+    fileSelected(undefined);
+    try {
+      const file = await retrieve(user, original);
+      const decoded = await readScore(file);
+      if (!decoded.length) throw Error("No suitable guitar track found.");
+      load(decoded);
+      choose(0);
+      from(1);
+      to(1);
+    } catch (e) {
+      warn(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function commit(withPassage: boolean) {
+    wait(true);
+    warn("");
+    try {
+      const target = song ?? personalSong();
+      const study = withPassage
+        ? passage(
+            { ...part, title: target.title },
+            start,
+            end,
+            "clip-" + crypto.randomUUID(),
+            tag,
+          )
+        : undefined;
+      const change: Partial<Shelf> = {};
+      if (!song) change.songs = [target];
+      if (study) change.clips = [{ song: target.id, study }];
+      if (cloud && source) {
+        const id = await upload(user, source);
+        change.files = [{ song: target.id, id, name: source.name }];
+      }
+      if (!save(change)) {
+        if (change.files) await discardUpload(user, change.files[0].id);
+        return;
+      }
+      fileSelected(undefined);
+      if (!song) {
+        select(target);
+        showImport(false);
+        filter(-1);
+        search("");
+        title("");
+        artist("");
+        if (study) open(study);
+        window.scrollTo(0, 0);
+      }
+    } catch (e) {
+      warn(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  if (clip)
     return (
       <>
-        <Back
-          go={() => {
-            select(undefined);
-            load([]);
-            warn("");
-          }}
-          title="Repertoire"
+        {syncStatus}
+        {error && <p role="alert">{error}</p>}
+        <Trainer
+          study={clip}
+          back={() => open(undefined)}
+          setup={shelf.setups[clip.id]}
+          remember={(setup) => save({ setups: { [clip.id]: setup } })}
         />
-        <h1>{song.title}</h1>
-        <p>
-          {song.artist} · {song.focus}
-        </p>
-        <div className="row">
-          {song.link && (
-            <a href={song.link} target="_blank" rel="noopener noreferrer">
-              Open lesson or official score ↗
-            </a>
-          )}
-          {song.groups.map((n) => (
-            <button key={n} onClick={() => practice(n)}>
-              {families[n]} drills
-            </button>
-          ))}
-        </div>
+      </>
+    );
+
+  if (song || importing)
+    return (
+      <>
+        {!busy && (
+          <Back
+            go={() => {
+              showImport(false);
+              title("");
+              artist("");
+              fileSelected(undefined);
+              select(undefined);
+              load([]);
+              warn("");
+            }}
+            title="Repertoire"
+          />
+        )}
+        {song ? (
+          <>
+            <h1>{song.title}</h1>
+            <p>
+              {song.artist} · {song.focus}
+            </p>
+            <div className="row">
+              {song.link && (
+                <a href={song.link} target="_blank" rel="noopener noreferrer">
+                  Open lesson or official score ↗
+                </a>
+              )}
+              {song.groups.map((n) => (
+                <button key={n} onClick={() => practice(n)}>
+                  {families[n]} drills
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <h1>Import Guitar Pro / MusicXML</h1>
+        )}
+        {syncStatus}
         <div className="panel">
-          <h2>Passages</h2>
-          {shelf.clips
-            .filter((x) => x.song === song.id)
-            .map(({ study }) => (
-              <button
-                key={study.id}
-                className="strip"
-                onClick={() => open(study)}
-              >
-                <div>
-                  {study.title}
-                  <small>
-                    {families[study.group]} · {study.tags[0]} · Best{" "}
-                    {best(takes(rows).filter((a) => a.id === study.id)) || "—"}{" "}
-                    BPM
-                  </small>
-                </div>
-              </button>
-            ))}
+          {song &&
+            shelf.files
+              .filter((x) => x.song === song.id)
+              .map((x) => (
+                <button
+                  className="strip"
+                  disabled={busy}
+                  key={x.id}
+                  onClick={() => void loadOriginal(x)}
+                >
+                  Open full score · {x.name}
+                </button>
+              ))}
+          {song && (
+            <>
+              <h2>Passages</h2>
+              {shelf.clips
+                .filter((x) => x.song === song.id)
+                .map(({ study }) => (
+                  <button
+                    key={study.id}
+                    className="strip"
+                    onClick={() => open(study)}
+                  >
+                    <div>
+                      {study.title}
+                      <small>
+                        {families[study.group]} · {study.tags[0]} · Best{" "}
+                        {best(takes(rows).filter((a) => a.id === study.id)) ||
+                          "—"}{" "}
+                        BPM
+                      </small>
+                    </div>
+                  </button>
+                ))}
+            </>
+          )}
           <p>
-            Import only a score you are authorized to use. Saved excerpts stay
-            in this browser. Practice metrics sync without the score. Use a
-            standard six-string part with one voice and complete measures.
+            Import only a score you are authorized to use.{" "}
+            {cloud
+              ? "Saving uploads the complete file to your private account. Open it on another device to choose new measures."
+              : "Guest passages stay here. Sign in before importing to save full files across devices."}{" "}
+            Use a standard six-string part with one voice and complete measures.
           </p>
           <label>
-            Guitar Pro or MusicXML · up to 5 MB
+            Choose a Guitar Pro or MusicXML file · up to 5 MB
             <input
               type="file"
               disabled={busy}
@@ -161,14 +271,22 @@ export default function Repertoire({
                 e.target.value = "";
                 wait(true);
                 load([]);
+                fileSelected(undefined);
                 warn("");
                 try {
                   const parsed = await readScore(file);
                   if (!parsed.length)
                     throw Error("No suitable guitar track found.");
+                  if (!song)
+                    title(
+                      parsed[0].title?.trim() && parsed[0].title !== "Untitled"
+                        ? parsed[0].title
+                        : file.name.replace(/\.[^.]+$/, ""),
+                    );
                   choose(0);
                   from(1);
                   to(1);
+                  fileSelected(file);
                   load(parsed);
                 } catch (e) {
                   warn(String(e));
@@ -178,10 +296,32 @@ export default function Repertoire({
               }}
             />
           </label>
-          {busy && <p>Reading score…</p>}
+          <small>
+            GP, GP3–5, GPX, XML, MusicXML or MXL. Guitar Pro and MXL require an
+            internet connection.
+          </small>
+          {busy && <p role="status">Processing score…</p>}
           {part && (
             <>
               <div className="fields">
+                {!song && (
+                  <>
+                    <label>
+                      Song title
+                      <input
+                        value={name}
+                        onChange={(e) => title(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Artist (optional)
+                      <input
+                        value={by}
+                        onChange={(e) => artist(e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
                 <Select
                   name="Track"
                   values={parts.map((_, i) => i)}
@@ -224,28 +364,27 @@ export default function Repertoire({
                 </label>
               </div>
               <small>
-                Save up to eight measures. Check generated positions against
-                your source. Fingerings, ornaments, repeats and tempo changes
-                are not reproduced.
+                Choose up to eight measures per practice passage. Check
+                positions against the original. Fingerings, ornaments, repeats
+                and tempo changes are omitted.
               </small>
-              <button
-                onClick={() => {
-                  try {
-                    const study = passage(
-                      { ...part, title: song.title },
-                      start,
-                      end,
-                      "clip-" + crypto.randomUUID(),
-                      tag,
-                    );
-                    save({ clips: [...shelf.clips, { song: song.id, study }] });
-                  } catch (e) {
-                    warn(String(e));
-                  }
-                }}
-              >
-                Save passage
-              </button>
+              <div className="row">
+                {source && cloud && (
+                  <button
+                    disabled={busy || (!song && !name.trim())}
+                    onClick={() => void commit(false)}
+                  >
+                    Save full score only
+                  </button>
+                )}
+                <button
+                  className="primary"
+                  disabled={busy || (!song && !name.trim())}
+                  onClick={() => void commit(true)}
+                >
+                  {song ? "Save passage" : "Save and practice"}
+                </button>
+              </div>
             </>
           )}
           {error && <p role="alert">{error}</p>}
@@ -254,7 +393,51 @@ export default function Repertoire({
     );
   return (
     <>
-      <h1>Repertoire</h1>
+      <div className="between">
+        <h1>Repertoire</h1>
+        <button
+          className="primary"
+          onClick={() => {
+            showImport(true);
+            mark(Math.max(0, focus));
+            warn("");
+            title("");
+            artist("");
+            window.scrollTo(0, 0);
+          }}
+        >
+          Import Guitar Pro / MusicXML
+        </button>
+      </div>
+      {syncStatus}
+      {shelf.files.length > 0 && (
+        <details open>
+          <summary>My scores · {shelf.files.length}</summary>
+          {shelf.files.map((f) => {
+            const target = all.find((x) => x.id === f.song);
+            return (
+              target && (
+                <button
+                  key={f.id}
+                  className="strip"
+                  onClick={() => {
+                    select(target);
+                    mark(target.groups[0]);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <div>
+                    {target.title}
+                    <small>
+                      {f.name} · {target.artist}
+                    </small>
+                  </div>
+                </button>
+              )
+            );
+          })}
+        </details>
+      )}
       <p>
         Optional real-song applications. Tags include suggested
         reinterpretations. Lessons and official scores open on the educator’s or
@@ -305,7 +488,7 @@ export default function Repertoire({
         </div>
       </details>
       <details>
-        <summary>Add a song or import your score</summary>
+        <summary>Add a song manually</summary>
         <div className="fields">
           <label>
             Title
@@ -325,18 +508,8 @@ export default function Repertoire({
         <button
           disabled={!name.trim()}
           onClick={() => {
-            const added = {
-              id: crypto.randomUUID(),
-              title: name.trim(),
-              artist: by || "Personal",
-              groups: [tag],
-              level: shelf.level,
-              genre: shelf.genre || "Other",
-              instrument: shelf.instrument || "Guitar",
-              focus: "Choose an authorized passage to study.",
-              link: "",
-            };
-            save({ songs: [added, ...shelf.songs] });
+            const added = personalSong();
+            if (!save({ songs: [added, ...shelf.songs] })) return;
             title("");
             search("");
             filter(-1);

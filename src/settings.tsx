@@ -1,3 +1,4 @@
+import { deleteScores, clearCache } from "./repertoire/files";
 import { PasswordAuth } from "./password-auth";
 import { useEffect, useState } from "react";
 import { add, client, sync } from "./store";
@@ -203,14 +204,24 @@ export function SettingsView() {
                 !confirm(
                   user === "guest"
                     ? "Erase guest progress and local repertoire?"
-                    : "Permanently delete account, progress and this device’s repertoire?",
+                    : "Permanently delete account, progress and all private scores? Files are removed first.",
                 )
               )
                 return;
               if (user === "guest") localStorage.removeItem(user);
               else {
+                try {
+                  await deleteScores(user);
+                } catch (e) {
+                  return tell(
+                    "Could not remove private scores. Account deletion stopped. " +
+                      String(e),
+                  );
+                }
                 const { error } = await client!.rpc("delete_account");
                 if (error) return tell(error.message);
+                await clearCache(user);
+                localStorage.removeItem("fretwise.repertoire.pending." + user);
                 localStorage.removeItem("pending-" + user);
                 await client!.auth.signOut({ scope: "local" });
               }

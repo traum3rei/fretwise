@@ -1,3 +1,4 @@
+import type { PracticeSetup } from "../repertoire/library";
 import { useEffect, useRef, useState } from "react";
 import { add } from "../store";
 import { Board } from "../board";
@@ -27,34 +28,40 @@ export function Trainer({
   back,
   minutes,
   next,
+  setup,
+  remember,
 }: {
   study: Study;
   back: () => void;
   minutes?: number;
   next?: () => void;
+  setup?: PracticeSetup;
+  remember?: (value: PracticeSetup) => void;
 }) {
   const { s, t, rows } = useProfile();
   const [session] = useState(() => crypto.randomUUID());
   const [state, set] = useState({
-    bpm: study.bpm,
+    bpm: setup?.bpm ?? study.bpm,
     wins: 0,
     errors: 0,
     round: 0,
   });
-  const [target, goal] = useState(Math.min(180, study.bpm + 40)),
+  const [target, goal] = useState(
+      setup?.target ?? Math.min(240, study.bpm + 40),
+    ),
     [division, divide] = useState(study.sub),
     [shift, move] = useState(0);
-  const [first, from] = useState(0),
-    [last, to] = useState(study.bars.length - 1);
-  const [needed, requireWins] = useState(3),
-    [increment, inc] = useState(3),
-    [mode, choose] = useState<Mode>("Ladder");
-  const [count, countIn] = useState(4),
-    [rest, pause] = useState(2),
-    [click, met] = useState(true),
-    [accent, strong] = useState(true);
+  const [first, from] = useState(setup?.first ?? 0),
+    [last, to] = useState(setup?.last ?? study.bars.length - 1);
+  const [needed, requireWins] = useState(setup?.needed ?? 3),
+    [increment, inc] = useState(setup?.increment ?? 3),
+    [mode, choose] = useState<Mode>(setup?.mode ?? "Ladder");
+  const [count, countIn] = useState(setup?.count ?? 4),
+    [rest, pause] = useState(setup?.rest ?? 2),
+    [click, met] = useState(setup?.click ?? true),
+    [accent, strong] = useState(setup?.accent ?? true);
   const [show, neck] = useState(false),
-    [loop, repeat] = useState(true),
+    [loop, repeat] = useState(setup?.loop ?? true),
     [mic, listen] = useState(false),
     [latency, offset] = useState(100),
     [handsFree, auto] = useState(false);
@@ -78,7 +85,29 @@ export function Trainer({
   const bpm = slow ? Math.max(30, Math.round(state.bpm * 0.7)) : state.bpm;
   const plan = timeline(study, bpm, division, first, last, shift);
   const burst = mode === "Burst";
-  const [repeats, repeatCount] = useState(1);
+  const [repeats, repeatCount] = useState(setup?.repeats ?? 1);
+  const setupKey = JSON.stringify({
+    bpm: state.bpm,
+    target,
+    first,
+    last,
+    mode,
+    needed,
+    increment,
+    count,
+    rest,
+    click,
+    accent,
+    loop,
+    repeats,
+  });
+  const prior = useRef(setupKey);
+  useEffect(() => {
+    if (remember && prior.current !== setupKey) {
+      prior.current = setupKey;
+      remember(JSON.parse(setupKey));
+    }
+  }, [remember, setupKey]);
   const [endurance, build] = useState(0);
   useEffect(() => {
     build(0);

@@ -31,7 +31,7 @@ The build produces dist. The standalone command regenerates the separate single-
 ## Supabase setup
 
 1. Create a Supabase project on PostgreSQL 15 or newer. Enable email authentication. Add the exact localhost and production origins to Authentication redirect URLs and set the production Site URL.
-2. Run [learning](supabase/migrations/202612210001_learning.sql) followed by [training](supabase/migrations/202612210002_technique.sql) once each, skipping migrations already applied, in the SQL editor. Alternatively use the Supabase CLI in this directory.
+2. Run [learning](supabase/migrations/202612210001_learning.sql), [training](supabase/migrations/202612210002_technique.sql) and [private repertoire](supabase/migrations/202612210003_repertoire.sql) in order once each, skipping migrations already applied, in the SQL editor. Alternatively use the Supabase CLI in this directory.
 
 ```sh
 supabase init # only if there is no local Supabase configuration

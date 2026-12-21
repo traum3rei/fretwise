@@ -171,8 +171,9 @@ function App() {
           />
         ) : page !== 0 ? (
           <Suspense fallback={<p>Loading…</p>}>
-            {page === 8 ? (
+            {page === 8 || page === 9 ? (
               <Repertoire
+                startImport={page === 9}
                 key={user}
                 initial={link}
                 practice={(i) => go(6, i)}
@@ -184,6 +185,7 @@ function App() {
                 key={user}
                 initial={link}
                 songs={(i) => go(8, i)}
+                importScore={(i) => go(9, i)}
                 ear={(i) => go(7, i)}
               />
             ) : (

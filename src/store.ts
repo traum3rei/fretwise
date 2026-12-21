@@ -106,6 +106,14 @@ export async function sync() {
 }
 client?.auth.onAuthStateChange((event, s) => {
   const user = s?.user.id || "guest";
+  const previous = useData.getState().user;
+  if (
+    previous !== "guest" &&
+    user !== previous &&
+    typeof caches !== "undefined"
+  ) {
+    void caches.delete("fretwise-scores-" + previous).catch(() => {});
+  }
   if (event === "PASSWORD_RECOVERY" && s)
     useData.setState({ callback: "recovery" });
   if (event === "SIGNED_OUT" || event === "SIGNED_IN")

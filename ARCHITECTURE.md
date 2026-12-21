@@ -35,4 +35,15 @@ The lazy-loaded Technique player consumes Study data. score.ts validates authore
 
 Ear uses separate listening prompts and guided examples. Its player gates capture through reference playback and a 250 ms tail. The common worker handles monophonic answers. Rhythm mic entry requires stable pitched attacks. The first attack anchors relative time. Theory has its own assessment dispatch keyed by stable lesson ID, with generic generation for objectives already served by shared exercises.
 
-The training migration extends the existing JSON check and adds an index. The generated SQL column types stay unchanged. Entry narrows the new technique, routine and ear variants. The same owner RLS, UUID retries and account cascade apply. Old schemas reject new events and leave uploads queued until migration. Repertoire parses authorized input into Study locally. The decoder worker loads external code only for binary files. The app supplies bytes directly to the decoder and has no score upload endpoint. This trusts the third-party CDN module. Consider bundling a verified dependency before production use.
+The training migration extends the existing JSON check and adds an index. The generated SQL column types stay unchanged. Entry narrows the new technique, routine and ear variants. The same owner RLS, UUID retries and account cascade apply. Old schemas reject new events and leave uploads queued until migration. Repertoire parses authorized input into Study locally. The decoder worker loads external code only for binary files. The app supplies bytes directly to the decoder. Explicit signed-in saves also upload originals to the private bucket. This trusts the third-party CDN module. Consider bundling a verified dependency before production use.
+
+
+### Direct score import
+
+Technique and Repertoire open the same import form. A file can be parsed before a song exists. Save and practice validates the passage and queues the song and clip together before opening the trainer. Existing song imports keep their original ID. Vite embeds the score worker via `?worker&inline` so the guest HTML needs no separate worker file. The alphaTab module still loads from the CDN when needed.
+
+### Private repertoire sync
+
+The private fretwise-scores bucket stores immutable originals up to 5 MiB at owner UUID / file UUID. Storage policies check the authenticated folder. The browser uses its existing Supabase session. File bytes are cached separately by user with Cache Storage when available. The metadata table uses owner and item as a compound primary key with owner RLS. Each song, file reference, passage, preference and passage setup is independent. Concurrent writes to the same setting use the last server write. Other records survive the merge. The client contract is in src/database.types.ts.
+
+Uploads precede metadata. The two services do not share a transaction. An interruption between upload and local queueing may leave an unreferenced private file. Account deletion lists and removes all files under that owner through the Storage API before the Auth RPC. A failed deletion may leave a partially cleared library. Existing signed-in shelves migrate by idempotent insert before removal from local storage. Queued metadata persists per account. Repertoire refreshes on open, focus, reconnection, manual sync and every 30 seconds while visible.

@@ -6,7 +6,7 @@
     "dev": "vite",
     "standalone": "node standalone.mjs",
     "build": "tsc && vite build",
-    "test": "vitest run tests/unit.test.ts tests/interaction.test.ts tests/cloud.test.ts tests/password.test.ts tests/technique.test.ts",
+    "test": "vitest run tests/unit.test.ts tests/interaction.test.ts tests/cloud.test.ts tests/password.test.ts tests/technique.test.ts tests/repertoire.test.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import ScoreWorker from "./score.worker?worker&inline";
 import { musicXml, type Part } from "./import";
 export async function readScore(file: File) {
   if (file.size > 5 * 1024 * 1024)
@@ -5,9 +6,7 @@ export async function readScore(file: File) {
   if (/\.(musicxml|xml)$/i.test(file.name)) return musicXml(await file.text());
   const data = await file.arrayBuffer();
   return new Promise<Part[]>((resolve, reject) => {
-    const worker = new Worker(new URL("./score.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = new ScoreWorker();
     const finish = () => {
       clearTimeout(timer);
       worker.terminate();
