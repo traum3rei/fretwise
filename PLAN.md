@@ -1,0 +1,9 @@
+- [x] Inventory and local dependency resolution
+- [x] Theory, exercises, audio, guest progress, Supabase integration
+- [x] Responsive learning path and player
+- [x] 12 courses, 47 lessons, adaptive review, explorer and diagnostics
+- [x] Strict build, Vitest, DOM smoke checks and synthetic audio tests
+- [x] Deployment guide, benchmarks and verification gaps
+- [ ] Execute Playwright in an environment permitting Chromium and TCP
+- [ ] Verify live Supabase policies and sync with a disposable project
+- [ ] Measure physical devices and real guitar input
