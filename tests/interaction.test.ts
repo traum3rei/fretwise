@@ -15,6 +15,8 @@ it("navigates, passes a lesson and stores attempts", async () => {
   ])
     vi.stubGlobal(k, dom.window[k]);
   window.scrollTo = () => {};
+  vi.stubEnv("VITE_SUPABASE_URL", "");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
   await import("../src/main");
   const wait = async () => new Promise((r) => setTimeout(r, 25));
   const button = (name: string) =>

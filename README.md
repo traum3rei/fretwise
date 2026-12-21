@@ -32,7 +32,7 @@ The build produces dist. The standalone command regenerates the separate single-
 2. Run [the migration](supabase/migrations/202612210001_learning.sql) once in the SQL editor. Alternatively use the Supabase CLI in this directory.
 
 ```sh
-supabase init
+supabase init # only if there is no local Supabase configuration
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
 supabase db push
@@ -40,7 +40,7 @@ supabase gen types typescript --linked --schema public > supabase/generated.ts
 cp .env.example .env.local
 ```
 
-3. Set VITE_SUPABASE_URL to the project URL and VITE_SUPABASE_PUBLISHABLE_KEY to the **publishable** browser key. Never include a secret or service-role key. Restart Vite. In Settings request a sign-in link and open it in the same browser. Guest and account histories are separate.
+3. Set VITE_SUPABASE_URL to the project URL and VITE_SUPABASE_PUBLISHABLE_KEY to the **publishable** browser key. Never include a secret or service-role key. Restart Vite. Follow [the email OTP setup](EMAIL_OTP.md) to configure both hosted templates. In Settings request a code, then enter it directly in Fretwise. Guest and account histories are separate.
 4. Compare the generated schema to src/database.types.ts. The latter is a hand-written contract for the table and RPC the client uses, with narrower event payloads. CLI generation against a live database remains unverified.
 5. On an isolated test project run [tests/security.sql](tests/security.sql) as the migration owner. It creates two temporary test identities inside a rolled-back transaction. Test two actual sign-ins as well. See [verification](VERIFICATION.md).
 

@@ -296,3 +296,49 @@ it("recognizes inversions, spelled intervals and altered chord formulas", async 
   expect(intervalName(14, 9)).toBe("Major 9th");
   expect(spell(0, chords["7♯9"], "7♯9")).toEqual(["C", "E", "G", "B♭", "D♯"]);
 });
+
+describe("capture window", () => {
+  it.each([8000, 12000, 16000, 44100, 48000, 96000])(
+    "keeps a full hop at %i Hz",
+    async (rate) => {
+      const { AnalysisWindow } = await import("../src/analysis-window");
+      const stream = new AnalysisWindow();
+      const frames = Array.from({ length: 4 }, (_, hop) =>
+        stream.analyze({
+          block: Float32Array.from(
+            { length: 2048 },
+            (_, j) =>
+              0.4 * Math.sin((2 * Math.PI * hz(40) * (hop * 2048 + j)) / rate),
+          ),
+          rate,
+          multi: false,
+          threshold: 0.01,
+        }),
+      );
+      expect(frames[0].onset).toBe(true);
+      expect(frames[3].onset).toBe(false);
+      expect(frames[3].tones[0]?.m).toBe(40);
+      expect(frames[3].peak).toBeCloseTo(0.4, 2);
+      expect(
+        stream.analyze({
+          block: new Float32Array(2048),
+          rate,
+          multi: false,
+          threshold: 0.01,
+        }).tones,
+      ).toEqual([]);
+    },
+  );
+  it("resets onset history even when a rate change keeps the same window size", async () => {
+    const { AnalysisWindow } = await import("../src/analysis-window");
+    const stream = new AnalysisWindow();
+    const block = new Float32Array(2048).fill(0.1);
+    const read = (rate: number) =>
+      stream.analyze({ block, rate, multi: false, threshold: 0.2 }).onset;
+    expect([read(44100), read(44100), read(48000)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+});

@@ -1,3 +1,4 @@
+import { EmailOtp } from "./email-otp";
 import { useEffect, useState } from "react";
 import { add, client, sync } from "./store";
 import { type Settings } from "./progress";
@@ -157,7 +158,6 @@ export function Diagnostics() {
 }
 export function SettingsView() {
   const { s, t, user, email, status, rows } = useProfile(),
-    [mail, edit] = useState(""),
     [msg, tell] = useState(""),
     [tune, type] = useState(label(t, true).replaceAll(" · ", " "));
   const change = (x: Partial<Settings>) =>
@@ -171,30 +171,7 @@ export function SettingsView() {
           {email || "Guest • progress stays in this browser"} · {status}
         </p>
         {client && user === "guest" ? (
-          <form
-            className="row"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const { error } = await client!.auth.signInWithOtp({
-                email: mail,
-                options: { emailRedirectTo: location.origin },
-              });
-              tell(
-                error?.message ||
-                  "Check your email for a sign-in link. Guest history stays separate.",
-              );
-            }}
-          >
-            <input
-              required
-              aria-label="Email"
-              type="email"
-              placeholder="Email"
-              value={mail}
-              onChange={(e) => edit(e.target.value)}
-            />
-            <button>Send sign-in link</button>
-          </form>
+          <EmailOtp auth={client.auth} />
         ) : client ? (
           <div className="row">
             <button onClick={() => sync()}>Sync now</button>

@@ -1,0 +1,31 @@
+name: Ensure collaboration labels
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/collaboration-labels.yml]
+permissions:
+  issues: write
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create missing issue labels without changing existing ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100" --jq '.[].name')
+          while read -r name color description; do
+            if ! grep -Fxiq -- "$name" <<< "$existing"; then
+              gh label create "$name" --repo "$GITHUB_REPOSITORY" --color "$color" --description "$description"
+            fi
+          done <<'LABELS'
+          agent-task 0969da Implementation instructions for the coding agent
+          in-progress fbca04 Implementation underway
+          ready-for-review 0e8a16 Implementation and verification reported for review
+          changes-requested d93f0b Reviewer follow-up required
+          blocked b60205 Waiting on information or a dependency
+          priority-high b60205 Urgent or important
+          LABELS
+          gh label list --repo "$GITHUB_REPOSITORY" --limit 1000
