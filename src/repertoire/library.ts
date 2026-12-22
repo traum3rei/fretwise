@@ -3,6 +3,8 @@ import type { Study } from "../technique/score";
 import type { Mode } from "../technique/training";
 
 export type PracticeSetup = {
+  startNote?: number;
+  endNote?: number;
   bpm: number;
   target: number;
   first: number;

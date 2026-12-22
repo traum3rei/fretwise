@@ -31,11 +31,17 @@ import { tunings } from "../src/theory";
 import { JSDOM } from "jsdom";
 const get = (id: string) => lessons.find((x) => x.id === id)!;
 it("covers each category with ordered studies and multiple optional songs", () => {
-  expect(new Set(lessons.map((l) => l.id)).size).toBe(36);
+  expect(new Set(lessons.map((l) => l.id)).size).toBe(265);
   families.forEach((_, i) => {
     const studies = lessons.filter((s) => s.group === i);
-    expect(studies).toHaveLength(3);
-    expect(studies[2].requires).toBe(studies[1].skill);
+    expect(studies).toHaveLength(
+      [20, 25, 20, 25, 25, 20, 25, 20, 15, 25, 15, 30][i],
+    );
+    expect(
+      studies.every(
+        (s, j) => s.requires && (!j || s.level >= studies[j - 1].level),
+      ),
+    ).toBe(true);
     expect(
       songs.filter((x) => x.groups.includes(i)).length,
     ).toBeGreaterThanOrEqual(2);

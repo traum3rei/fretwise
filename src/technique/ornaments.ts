@@ -23,6 +23,8 @@ export function ornamentTimeline(
       out.push(t);
       continue;
     }
+    beat = t.pulseMs ?? beat;
+    step = t.length / t.event.duration;
     const delays = new Map<number, number>();
     for (const { strings, steps } of t.event.ornaments) {
       let delay = 0;

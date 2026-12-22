@@ -41,3 +41,9 @@ No open agent-task issues were returned at the last check. The collaboration ins
 1. Publish the prepared commits with repository contents and workflow write access. Verify the label workflow and check open issues and comments again. Issue write access is needed for review handoff.
 2. Run Playwright in an environment permitting a local server and Chromium. Inspect phone and tablet layouts and keyboard navigation.
 3. Run the isolated SQL and two-account tests. Measure device audio and installation using the checklist before making compatibility claims.
+
+### Development update
+
+Remote base ce66fa8. Fast technique input, event-range loops, timing-only feedback, weekly reports and separate speed records are implemented. The isolated local mirror installed 114 packages and passed 147 tests plus a build. Registry access failed at DNS resolution. The lockfile uses matching local dependency metadata. Confirm with a networked npm ci. No real guitar audio or GP fixture was in the checkout.
+
+Technique now has 265 playable entries across 12 families, including 229 related variations. Guitarist evaluation is pending.

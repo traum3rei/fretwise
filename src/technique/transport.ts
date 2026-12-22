@@ -45,6 +45,11 @@ export function schedule(
   }
   // Keep the Web Audio queue bounded even for whole tracks. Each written
   // downbeat restarts the pulse, including after a pickup or meter change.
+  const pulses = new Map(
+    plan.events
+      .filter((e) => !e.grace && e.unit === 0)
+      .map((e) => [e.anchor ?? e.ms, e.pulseMs]),
+  );
   const boundaries = [
     ...new Set(
       plan.events
@@ -60,6 +65,7 @@ export function schedule(
     gates.set(
       i,
       t.event.notes.map((n) => {
+        if (n.continued) return 0;
         const end = nextAttack.get(n.s) ?? plan.duration;
         nextAttack.set(n.s, t.ms);
         return end - t.ms;
@@ -78,7 +84,7 @@ export function schedule(
         accent && (downbeat || Math.abs(clickAt + count * plan.beat) < 0.001);
       if ((clickAt < -0.001 || click) && clickAt >= now - 30)
         voice(clickAt, strong ? 111 : 103, 38, strong ? 0.28 : 0.15);
-      clickAt += plan.beat;
+      clickAt += pulses.get(boundaries[bar]) ?? plan.beat;
       if (bar + 1 < boundaries.length && clickAt >= boundaries[bar + 1] - 0.001)
         clickAt = boundaries[++bar];
     }
@@ -92,6 +98,7 @@ export function schedule(
           continue;
         }
         for (const [j, n] of e.notes.entries()) {
+          if (n.continued) continue;
           if (n.hand === "X") {
             voice(ms, 73, 65, 0.2, 35);
             continue;
@@ -104,7 +111,7 @@ export function schedule(
             begin,
             Math.min(
               gates.get(next - 1)![j],
-              n.hold ? n.hold * plan.step : length * d,
+              n.gateMs ?? (n.hold ? n.hold * plan.step : length * d),
             ),
             (grace ? 0.19 : e.accent ? 0.42 : 0.27) / Math.sqrt(e.notes.length),
             n.midi,

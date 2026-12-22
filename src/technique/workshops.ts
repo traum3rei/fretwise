@@ -1,0 +1,622 @@
+import { measures, type Study } from "./score";
+// Two authored gestures per topic. Each starts from a playable attack so
+// either can be isolated without stranding a hammer or release.
+type Pair = [
+  id: string,
+  title: string,
+  a: string,
+  b: string,
+  mechanics: string,
+  correction: string,
+  application: string,
+];
+const topics: Pair[][] = [
+  [
+    [
+      "hinges",
+      "Anchor and hinge",
+      "351D 373U 351D 384U",
+      "251D 284U 251D 273U",
+      "Keep index pressure light as the other fingers fall independently.",
+      "If the wrist rocks, let the elbow float and shorten the reach.",
+      "Build a four-note answer over an A pedal.",
+    ],
+    [
+      "neighbors",
+      "Middle and ring",
+      "462D 473U 462D 484U",
+      "362D 384U 373D 362U",
+      "Separate the middle and ring attacks without straightening the little finger.",
+      "If the adjacent finger flies up, practice contact without pressure first.",
+      "Use two chromatic neighbors to approach a sustained melody note.",
+    ],
+    [
+      "release",
+      "Silent exchanges",
+      "551D 473U 562D 484U",
+      "451D 384U 462D 373U",
+      "Move one pair while the released pair damps the former string.",
+      "Listen for open strings between changes. Leave a fingertip touching until the next attack.",
+      "Adapt the diagonal movement to a bass line walking into a triad.",
+    ],
+    [
+      "compass",
+      "Glide and reset",
+      "351D 373U 391D 3113U",
+      "391D 3113U 371D 393U",
+      "Release pressure before moving the index along G. Shift the forearm with the hand.",
+      "A squeak means the fingertip is dragging under load. Rehearse silent shifts.",
+      "End a rising sequence with a high sustained note on the same string.",
+    ],
+  ],
+  [
+    [
+      "railway",
+      "Upstroke starts",
+      "251U 251D 273U 273D",
+      "284U 273D 251U 273D",
+      "Start from beneath B. Give the first upstroke the same attack as the downstroke.",
+      "If the accent always falls on downstrokes, reverse the emphasis at half speed.",
+      "Use an upbeat entrance into a high E minor phrase.",
+    ],
+    [
+      "exit",
+      "Escape after two",
+      "351D 373U 251D 273U",
+      "284D 273U 384D 373U",
+      "Clear the string plane after each upstroke before moving laterally.",
+      "A scrape on the return means the tip is still trapped. Reduce depth.",
+      "Turn two notes per string into a descending pentatonic response.",
+    ],
+    [
+      "odd",
+      "Odd crossings",
+      "351D 373U 384D 251U",
+      "284D 273U 251D 384U",
+      "Cross after three strokes, then reverse without adding a stroke.",
+      "Freeze at the crossing to check the pick cleared both strings.",
+      "Repeat a three-note cell across a four-note pulse.",
+    ],
+    [
+      "rake",
+      "Economy gate",
+      "451D 473U 484D 351D",
+      "384U 373D 351U 484U",
+      "Use the last stroke on one string to start the adjacent one in the same direction.",
+      "If both pitches ring, shorten the first note with the fretting hand.",
+      "Join a scale fragment to a triad sweep.",
+    ],
+    [
+      "pulse",
+      "Pedal interruptions",
+      "600D 600U 451D 600U",
+      "600D 473U 600D 451U",
+      "Mute the open E with the edge of the palm between wide crossings.",
+      "If the A string rings, touch it with the underside of the fretting fingertip.",
+      "Make a pedal riff whose upper voice alternates G and A.",
+    ],
+  ],
+  [
+    [
+      "drop",
+      "Quiet hammer",
+      "251D 273h 251r 273h",
+      "351D 373h 351r 373h",
+      "Drop the ring finger close behind the fret without winding up.",
+      "If the hammer is weak, reduce the distance from the fret wire before adding force.",
+      "Decorate a sustained third with an upper neighbor.",
+    ],
+    [
+      "three",
+      "Three-finger chain",
+      "151D 173h 184h 173r",
+      "251D 273h 284h 273r",
+      "Keep the lower two fingers planted through the final release.",
+      "If the last note chokes, aim the little finger slightly across the string.",
+      "Turn the top of a minor scale run into a turn.",
+    ],
+    [
+      "silent",
+      "String arrival",
+      "451F 473h 484h 473r",
+      "351F 373h 384h 351r",
+      "Initiate each string with a clean index hammer from silence. Damp the previous string.",
+      "A quiet first note needs a quicker fingertip landing rather than a larger windup.",
+      "Play an unpicked answer to a short picked motif.",
+    ],
+    [
+      "port",
+      "Slide relay",
+      "251D 273h 293s 271r",
+      "271D 291s 2113h 291r",
+      "Slide on the same finger and land the new index before releasing.",
+      "If the destination is late, start sliding before the click and stop directly behind the fret.",
+      "Connect two positions of a lyrical ascending line.",
+    ],
+  ],
+  [
+    [
+      "pin",
+      "Bass and reply",
+      "500D 211m 500D 200m",
+      "533D 200m 533D 211m",
+      "Keep the pick on A and the middle finger near B. Use only a small curl.",
+      "If B jumps out, release with less fingertip depth.",
+      "Answer a changing A to C bass with a B–C neighbor.",
+    ],
+    [
+      "split",
+      "Split attacks",
+      "533D+100a 211m 300D 211m",
+      "500D+100a 211m 322D 211m",
+      "Keep the outer pair simultaneous and move the pick inside for the third attack.",
+      "Listen for a flam. Prepare the ring fingertip before moving the pick.",
+      "Connect C and A minor with high E as a common tone.",
+    ],
+    [
+      "fanout",
+      "Ring lead",
+      "100a 211m 300D 211m",
+      "133a 211m 300D 211m",
+      "Lead with the ring finger from rest and keep the pick ready on G.",
+      "If the middle finger follows the ring involuntarily, plant it lightly on B.",
+      "Put the melody on top of a repeated C and G.",
+    ],
+    [
+      "skip",
+      "Two empty lanes",
+      "600D 151a 600D 251m",
+      "500D 184a 500D 284m",
+      "Travel between basses with the pick while two fingers own the top strings.",
+      "Isolate the unused strings and stop sympathetic ringing with the palm.",
+      "Set an A minor pentatonic answer over E and A.",
+    ],
+    [
+      "strobe",
+      "Stabs into a line",
+      "500D+211m+100a! 322D 211m 100a",
+      "533D+211m+100a! 300D 200m 133a",
+      "Stop a chord with both hands, then immediately separate the three attacks.",
+      "If the stab sustains, return the picking fingers to contact sooner.",
+      "Alternate minor and major sonorities with a clipped neo-soul backbeat.",
+    ],
+  ],
+  [
+    [
+      "plant",
+      "Plant and release",
+      "500p 300i 211m 100a",
+      "533p 100a 211m 300i",
+      "Set the three fingers just above their own strings. Let the thumb move forward independently.",
+      "If the next attack disappears, avoid planting the entire hand between notes.",
+      "Trace a C triad in two directions over two basses.",
+    ],
+    [
+      "clock",
+      "Alternating floor",
+      "500p+100a 211m 423p 300i",
+      "500p 300i 423p+100a 211m",
+      "Keep the thumb on alternate attacks while changing the position of the high E.",
+      "If the thumb follows the accent, sing its two notes alone before adding fingers.",
+      "Maintain A and E under a moving upper voice.",
+    ],
+    [
+      "inside",
+      "Inner melody",
+      "533p+100a 300i 322i 300i",
+      "500p+100a 322i 300i 322i",
+      "Use the index for the moving internal voice and let the high open E decay.",
+      "If the top voice stops, arch the fingertip on G away from the adjacent strings.",
+      "Move G to A under a common soprano.",
+    ],
+    [
+      "wood",
+      "Body and bass",
+      "600p 300i x 100a",
+      "500p+100a 211m x 300i",
+      "Replace one attack with a gentle heel contact on the body while keeping the pulse.",
+      "If the next treble attack is late, reduce the height of the hand after contact.",
+      "Create a soft drum response between two chord fragments.",
+    ],
+    [
+      "contrary",
+      "Opposing contours",
+      "533p+100a 300i 522p+111a 300i",
+      "500p+133a 211m 633p+100a 300i",
+      "Track bass and melody as separate lines. Change both outer notes together.",
+      "If the bass dominates, practice the treble line alone with its intended dynamics.",
+      "Hear C–B–A descend while E–F–G rises.",
+    ],
+  ],
+  [
+    [
+      "release2",
+      "Roll two contacts",
+      "251D 151D 151U 251U",
+      "273D 173D 173U 273U",
+      "Roll the fingertip between B and E with one continuous pick movement per direction.",
+      "A sustained dyad means the departing string still has pressure.",
+      "Outline parallel fourths without strumming them.",
+    ],
+    [
+      "amin",
+      "Minor turnaround",
+      "351D 251D 151D 184h",
+      "184U 151r 251U 351U",
+      "Carry one stroke through the top three strings, then use a legato turnaround.",
+      "If the last pick stroke races the hammer, hold the pick above high E after the sweep.",
+      "Identify C–E–A as a first-inversion A minor triad.",
+    ],
+    [
+      "stairs",
+      "Four floors",
+      "473D 351D 251D 151D",
+      "151U 251U 351U 473U",
+      "Prepare A on D before rolling C–E–A. Follow the pick with the muting palm.",
+      "If the final bass booms, reduce the return stroke depth.",
+      "Place a doubled root below the minor inversion.",
+    ],
+    [
+      "pivot",
+      "Changing triads",
+      "343D 232D 131D 174h",
+      "151U 251U 351U 473U",
+      "Move from G major tones to A minor by releasing the first shape before forming the roll.",
+      "If the pinky reach pulls the hand, shift the hand toward fret seven after the index attack.",
+      "Use B–D–G with a high B as a lower-neighbor harmony before A minor.",
+    ],
+  ],
+  [
+    [
+      "echo",
+      "One tap and return",
+      "151D 1120T 151r 184h",
+      "251D 2120T 251r 284h",
+      "Contact with the picking index just behind fret twelve. Release toward the prepared index.",
+      "If a second string pops, reduce the sideways pull and damp with the spare fingers.",
+      "Decorate a pentatonic dyad with a tapped upper note.",
+    ],
+    [
+      "fountain",
+      "Tapped minor",
+      "151F 184h 1120T 184r",
+      "151F 1120T 184r 151r",
+      "Keep the A and C ready under the tapped E. Prepare C silently before releasing E.",
+      "If the lower C is absent, fret it while E is still sounding.",
+      "Reorder the three notes of A minor while keeping the top E.",
+    ],
+    [
+      "bridge",
+      "Cross and mute",
+      "251F 284h 2120T 251r",
+      "151F 184h 1120T 151r",
+      "Land the new left index as the tapping hand switches strings.",
+      "Ringing B under high E means the tap left before the palm arrived.",
+      "Build a cascade that moves from the fifth of A minor to its root.",
+    ],
+    [
+      "mirrors",
+      "Two tapping fingers",
+      "151F 1120T 1150M 1120r",
+      "251F 2120T 2150M 2120r",
+      "Leave the tapping index planted as the middle finger releases to it.",
+      "Avoid slamming both fingers. Match the return note to the first tap.",
+      "Use the minor third between upper taps as a recurring motif.",
+    ],
+    [
+      "countertap",
+      "Bass punctuation",
+      "551F+1120T 100r 573F 1120T",
+      "451F+2120T 200r 473F 2120T",
+      "Align independent hand arrivals on the first pulse and separate their next entries.",
+      "If one hand waits for the other, loop just the last two attacks into the first.",
+      "Arrange a bass answer against two open-string octave echoes.",
+    ],
+  ],
+  [
+    [
+      "recoil",
+      "Thumb rebound",
+      "600v 600^ 600v 600^",
+      "500v 500^ 500v 500^",
+      "Let the thumb pass just beyond the string and return with the nail side.",
+      "If the return catches, use less penetration and a smaller rotation.",
+      "Change the open bass without interrupting double strokes.",
+    ],
+    [
+      "snap",
+      "Pop placement",
+      "600v 600^ 300i 600^",
+      "500v 500^ 211m 500^",
+      "Prepare the finger during the thumb pair. Keep the pop close to the string.",
+      "If the pop pulls the hand up, release from a shallower hook.",
+      "Put a high response on the third subdivision of a bass riff.",
+    ],
+    [
+      "shade",
+      "Muted contrast",
+      "651v 651X 651^ 351i",
+      "651X 651^ 673h 351i",
+      "Release pressure for the dead stroke while maintaining thumb rotation.",
+      "If a harmonic whistles, spread contact over several fretting fingers.",
+      "Turn one pitched attack into a rhythmic gap without breaking motion.",
+    ],
+    [
+      "relay",
+      "Hammer and pop",
+      "600v 621h 600^ 300i",
+      "500v 521h 500^ 211m",
+      "Let the fretting hand supply the second attack as the thumb prepares its return.",
+      "If the open return is late, lift pressure during the upstroke.",
+      "Interleave an open-string whole step and a high chord tone.",
+    ],
+  ],
+  [
+    [
+      "touch",
+      "Release the node",
+      "6121N 5121N 4121N 3121N",
+      "1121N 2121N 3121N 4121N",
+      "Touch over the twelfth fret wire and lift just after the attack.",
+      "If the note thuds, release pressure earlier and pluck nearer the bridge.",
+      "Make a bell-like answer using the open tuning one octave higher.",
+    ],
+    [
+      "fifths",
+      "Node migration",
+      "3121N 371N 351N 371N",
+      "2121N 271N 251N 271N",
+      "Move the whole hand between nodes. Let the ear verify the octave and fifth partials.",
+      "If the seventh-fret node is weak, search a few millimeters around the wire.",
+      "Arrange a two-octave figure on one string and answer it on another.",
+    ],
+    [
+      "shadowbell",
+      "Artificial response",
+      "351D 351A 373D 373A",
+      "251D 251K 273D 273K",
+      "Keep the fretted note fixed and touch or tap its octave twelve frets higher.",
+      "If only the fundamental speaks, touch directly over the calculated wire.",
+      "Double a whole-step motif in a chiming upper register.",
+    ],
+  ],
+  [
+    [
+      "back",
+      "Backbeat without speed",
+      ">500D 500U 500D 500U",
+      "500D 500U >500D 500U",
+      "Move the accent between otherwise identical strokes without changing the length of the motion.",
+      "If an accent arrives early, play the whole pattern quietly and restore only the emphasis.",
+      "Move the weight of an A pedal between downbeats and backbeats.",
+    ],
+    [
+      "after",
+      "After the click",
+      "500X >500U 500X >500U",
+      "500D 500G >500D 500G",
+      "Keep the muted downstroke in the same pendulum as the sounding upbeat.",
+      "A missing offbeat usually follows a late silent stroke. Count the quiet motion aloud.",
+      "Place offbeat chords against a steady bass drum.",
+    ],
+    [
+      "ghost",
+      "Ghost placement",
+      "551D 551G 551G >573U",
+      "551G >573U 551D 551G",
+      "Keep the string lightly covered during ghosts, then restore full pressure for the accent.",
+      "If a ghost becomes a hammer, drop onto the string more slowly.",
+      "Create a funk line with two pitched notes and changing ghost positions.",
+    ],
+    [
+      "shiftbeat",
+      "Shift the accent",
+      ">600D 600U 600D >600U",
+      "600D 600U >600D 600U",
+      "Feel groups of three across an even four-note grid. Keep the pick alternating beneath the accent.",
+      "If you turn the group into a triplet, tap four equal slots before accenting.",
+      "Displace a pedal through the bar and bring it back to beat one.",
+    ],
+    [
+      "layers",
+      "Two clocks",
+      "600p+100a 300i 600p 100a",
+      "500p 300i+100a 500p 300i",
+      "Keep bass on alternate attacks while the top E recurs every three slots through the first six.",
+      "If the thumb follows the melody, recite the bass pulse while playing only the upper line.",
+      "Build a short three-slot displacement and resolve the pattern at the next bar.",
+    ],
+  ],
+  [
+    [
+      "bendcheck",
+      "Pitch before pressure",
+      "284D 263B 263R 251D",
+      "173D 153B 153R 151D",
+      "Memorize the first pitch and bend from two frets below to match. Support the ring finger.",
+      "If the release drops flat, compare slowly with the fretted target. Stop for discomfort.",
+      "Resolve a held whole bend to its lower neighbor.",
+    ],
+    [
+      "breathe",
+      "Delayed vibrato",
+      "351D 351V 373U 373V",
+      "251D 251V 284U 284V",
+      "Establish the pitch first, then oscillate around a deliberate center with a small rotation.",
+      "If the center drifts upward, shorten the excursion and reset to the original pitch.",
+      "Contrast two straight attacks with a vocal ending.",
+    ],
+    [
+      "weight",
+      "Connected and cut",
+      "251D! 273U 293s 293V",
+      "293D 273s 251r 251U!",
+      "Stop the short note with light contact. Carry the ring finger through the shift without a new attack.",
+      "Listen for a gap during the slide and keep enough pressure to hear the connection.",
+      "Develop a question with a rising slide and answer with a clipped ending.",
+    ],
+  ],
+  [
+    [
+      "water",
+      "Open strings between grips",
+      "533p+100a 300i 211m 100a",
+      "500p+100a 322i 211m 100a",
+      "Keep high E available as the other fingers move between C and A minor.",
+      "If the common tone disappears, check clearance under the first finger.",
+      "Write a soprano pedal over a changing bass.",
+    ],
+    [
+      "color",
+      "Ninth to third",
+      "533D+234m+100a 300D 211m 100a",
+      "500D+200m+100a 322D 211m 100a",
+      "Hear D over C and B over A as ninths. Relax the grip between bass changes.",
+      "If the two third-fret contacts collide, use ring on the bass and little finger on B.",
+      "Resolve the ninth by step while retaining the open top.",
+    ],
+    [
+      "invert",
+      "Triad staircase",
+      "351D+251m+151a 351D 251m 151a",
+      "373D+262m+151a 373D 262m 151a",
+      "Roll from a top-string A minor inversion to D minor over A in the melody.",
+      "A choked soprano means the lower knuckles are collapsing. Arch over the top string.",
+      "Follow C–D and E–F beneath the common A.",
+    ],
+    [
+      "signal",
+      "Chord to tapped answer",
+      "500p+211m+100a 133h 1120T 133r",
+      "533p+100a 211m 200r 300i",
+      "Leave the thumb after the bass, then take the tapping index straight toward the octave.",
+      "If the body of the chord disappears, keep the bass ringing through the finger change.",
+      "Frame a wide E leap with a chord and descending treble answer.",
+    ],
+    [
+      "drift",
+      "Percussion and bells",
+      "600p 300i x 1121N",
+      "500p 211m x 2121N",
+      "Start the move toward the octave node as the body stroke lands. Return before the bass.",
+      "If the hand arrives late, practice the unpitched travel during the hit first.",
+      "Use a bell tone as the end of each alternating bass phrase.",
+    ],
+    [
+      "glassline",
+      "Cascade and horizon",
+      "351D+251m+151a! 351D 251D 151D",
+      "151D 184h 1120M 184r",
+      "Damp the opening inversion, sweep through its voices, then make room for a tapped E.",
+      "If the tap is delayed by the pick, use the middle finger and keep the pick parked.",
+      "Develop an A minor inversion into a high arpeggio and write a contrasting second ending.",
+    ],
+  ],
+];
+const stages = [
+  [
+    "Contact",
+    "Give each attack a full click. Prepare the next contact before it sounds.",
+    "Both starts speak immediately without sympathetic noise.",
+  ],
+  [
+    "Connection",
+    "Link the two gestures in both orders. Listen for an even handoff at the bar line.",
+    "The last attack and the next arrival are evenly spaced in both directions.",
+  ],
+  [
+    "Burst",
+    "Make four quick attacks, then stop completely. Reset during the written silence.",
+    "Each group starts on the click and stops cleanly. The final note is as clear as the first.",
+  ],
+  [
+    "Displacement",
+    "Place the gesture one slot late. Keep counting during the leading rest and let the fourth attack cross the midpoint.",
+    "The answer enters off the beat and the final accent lands without rushing.",
+  ],
+  [
+    "Long line",
+    "Follow the changing order over four bars. Let the second half answer the first at a lower dynamic.",
+    "Repeat the form without a loss of volume control or a rise in tension.",
+  ],
+];
+function form(a: string, b: string, stage: number, composition: boolean) {
+  const pulse = (s: string) =>
+    s
+      .split(" ")
+      .map((x, i) => (i === 0 ? ">" + x.replace(/^>/, "") : x))
+      .join(" ");
+  const half = (s: string) =>
+    s
+      .split(" ")
+      .map((x) => x + ":2")
+      .join(" ");
+  const silence = "-:4";
+  const patterns = [
+    [half(a), half(b)],
+    [a + " " + b, b + " " + a],
+    [a + " " + silence, b + " " + silence],
+    ["- " + pulse(a) + " -:3", "-:3 " + pulse(b) + " -"],
+    [a + " " + a, b + " " + a, b + " " + b, a + " " + b],
+  ][stage];
+  if (composition && stage === 4)
+    patterns.push(
+      "- " + a + " -:3",
+      b + " -:4",
+      a + " " + b,
+      pulse(a) + " -:4",
+    );
+  return patterns.join(" | ");
+}
+export function workshops(original: Study[], families: string[]) {
+  const catalog = [...original];
+  topics.forEach((list, group) => {
+    const existing = original.filter((s) => s.group === group);
+    list.forEach(([id, title, a, b, mechanics, correction, application], i) => {
+      const count = i === 0 ? 2 : 5;
+      for (let stage = 0; stage < count; stage++) {
+        const [part, task, criterion] = stages[stage];
+        const bars = measures(form(a, b, stage, group === 11), 4, 2);
+        const notes = bars.flat().flatMap((e) => e.notes);
+        const canShift = notes.every(
+          (n) => n.f && n.f <= 19 && !"NAKP".includes(n.hand),
+        );
+        const level = Math.min(
+          5,
+          Math.max(existing[0].level, Math.ceil(((i + 1) * 4) / list.length)) +
+            (stage >= 2 ? 1 : 0),
+        );
+        const prior = stage === 0 ? existing[0] : catalog.at(-1)!;
+        const sub = stage === 2 ? 4 : 2;
+        catalog.push({
+          id: "work-" + id + "-" + stage,
+          group,
+          title: title + " · " + part,
+          level,
+          bpm: Math.max(38, 68 - level * 4 - (stage === 2 ? 4 : 0)),
+          meter: [8 / sub, 4],
+          sub,
+          divisions: [1, 2, 4],
+          tuning: "Standard",
+          bars,
+          shifts: canShift ? [0, 2, 3] : [0],
+          tags: [
+            families[group],
+            id,
+            part,
+            ...new Set(notes.map((n) => n.hand)),
+          ],
+          requires: prior.title,
+          skill: mechanics,
+          why: task,
+          mistake: correction,
+          clean: criterion,
+          easy: "Play just the first measure at 75% of the starting pace.",
+          hard: "Play four cycles without changing pressure or rushing the transition.",
+          apply: application,
+        });
+      }
+    });
+  });
+  return catalog.sort((a, b) => a.group - b.group || a.level - b.level);
+}

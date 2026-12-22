@@ -1,6 +1,12 @@
 import { midi, tunings } from "../theory";
 import type { Study, Event, Position, Grace } from "../technique/score";
-type Tone = { s: number; f: number; dead?: boolean; hold?: number };
+type Tone = {
+  s: number;
+  f: number;
+  marks?: string[];
+  dead?: boolean;
+  hold?: number;
+};
 type RawGrace = Grace<Tone>;
 type Attack = {
   at: number;
@@ -11,6 +17,10 @@ type Attack = {
 type Ornament = { strings: number[]; steps: RawGrace[] };
 
 export type Bar = {
+  repeat?: number;
+  startRepeat?: boolean;
+  endings?: number;
+  tempo?: number;
   beats: number;
   den: number;
   items: { length: number; notes: Tone[]; ornaments?: Ornament[] }[];
@@ -26,6 +36,7 @@ function combine(
   attacks: Attack[],
   unattached: number,
   pickup: boolean,
+  tuning: number[] = tunings.Standard,
 ): Bar {
   const warnings: string[] = [];
   const fail = (problem: string): Bar => ({ beats, den, items: [], problem });
@@ -49,13 +60,13 @@ function combine(
         (n) =>
           !Number.isInteger(n.s) ||
           n.s < 1 ||
-          n.s > 6 ||
+          n.s > tuning.length ||
           !Number.isInteger(n.f) ||
           n.f < 0 ||
           n.f > 30,
       )
     )
-      return fail("Note outside six-string guitar range");
+      return fail("Note outside track range");
 
     const at = tick(a.at),
       until = tick(a.at + a.length);
@@ -96,20 +107,23 @@ function combine(
     const length = (times[i + 1] ?? end) - at;
     // When two voices share a string, place the harder-to-move pitch first.
     const used = new Set<number>();
-    if (notes.length > 6) return fail("More than six simultaneous pitches");
+    if (notes.length > tuning.length)
+      return fail("More simultaneous pitches than strings");
     if (new Set(notes.map((n) => n.s)).size !== notes.length) {
       const targets = notes
         .map((n) => {
-          const pitch = tunings.Standard[6 - n.s] + n.f;
+          const pitch = tuning[tuning.length - n.s] + n.f;
           const strings = [
             n.s,
-            ...[1, 2, 3, 4, 5, 6].filter(
-              (s) =>
-                s !== n.s &&
-                (active.get(s) ?? 0) <= at &&
-                pitch >= tunings.Standard[6 - s] &&
-                pitch <= tunings.Standard[6 - s] + 24,
-            ),
+            ...tuning
+              .map((_, i) => i + 1)
+              .filter(
+                (s) =>
+                  s !== n.s &&
+                  (active.get(s) ?? 0) <= at &&
+                  pitch >= tuning[tuning.length - s] &&
+                  pitch <= tuning[tuning.length - s] + 24,
+              ),
           ];
           return { n, pitch, strings };
         })
@@ -122,7 +136,7 @@ function combine(
           used.add(s);
           if (place(j + 1)) {
             n.s = s;
-            n.f = pitch - tunings.Standard[6 - s];
+            n.f = pitch - tuning[tuning.length - s];
             return true;
           }
           used.delete(s);
@@ -148,17 +162,41 @@ function combine(
   }
   return { beats, den, items, warnings: [...new Set(warnings)] };
 }
-export type Part = { title: string; name: string; tempo: number; bars: Bar[] };
+export type Part = {
+  tuning?: number[];
+  capo?: number;
+  title: string;
+  name: string;
+  tempo: number;
+  bars: Bar[];
+};
 type AlphaBeat = {
+  tap?: boolean;
   displayDuration: number;
   displayStart?: number;
   graceType?: number;
-  notes: { string: number; fret: number; isDead: boolean }[];
+  notes: {
+    string: number;
+    fret: number;
+    isDead: boolean;
+    isTieDestination?: boolean;
+    isHammerPullOrigin?: boolean;
+    slideOutType?: number;
+    bendType?: number;
+    vibrato?: number;
+    harmonicType?: number;
+    isPalmMute?: boolean;
+    isLeftHandTapped?: boolean;
+  }[];
 };
 export interface AlphaScore {
   title: string;
   tempo: number;
   masterBars: {
+    isRepeatStart?: boolean;
+    repeatCount?: number;
+    alternateEndings?: number;
+    tempoAutomations?: { value: number; ratioPosition: number }[];
     isAnacrusis?: boolean;
     timeSignatureNumerator: number;
     timeSignatureDenominator: number;
@@ -175,11 +213,16 @@ export interface AlphaScore {
 export function fromAlpha(score: AlphaScore): Part[] {
   return score.tracks.flatMap((track) =>
     track.staves.flatMap((staff) => {
-      if (staff.tuning?.join() !== "64,59,55,50,45,40" || staff.capo) return [];
+      if (!staff.tuning || staff.tuning.length < 6 || staff.tuning.length > 8)
+        return [];
+      const tuning = staff.tuning.slice().reverse();
+      let tempo = score.tempo;
       const queues = new Map<number, RawGrace[]>();
       return [
         {
           title: score.title,
+          tuning,
+          capo: staff.capo,
           name: track.name,
           tempo: score.tempo,
           bars: staff.bars.map((bar, i) => {
@@ -193,7 +236,17 @@ export function fromAlpha(score: AlphaScore): Part[] {
               queues.set(voiceIndex, pending);
               for (const beat of voice.beats) {
                 const notes = beat.notes.map((n) => ({
-                  s: 7 - n.string,
+                  s: tuning.length + 1 - n.string,
+                  ...markings([
+                    n.isTieDestination && "tie",
+                    n.isHammerPullOrigin && "H/P",
+                    n.slideOutType && "sl",
+                    n.bendType && "bend",
+                    n.vibrato && "vib",
+                    n.harmonicType && "harm",
+                    n.isPalmMute && "PM",
+                    (beat.tap || n.isLeftHandTapped) && "tap",
+                  ]),
                   f: n.fret,
                   dead: n.isDead,
                 }));
@@ -219,7 +272,7 @@ export function fromAlpha(score: AlphaScore): Part[] {
                 cursor = at + beat.displayDuration;
               }
             }
-            return combine(
+            const result = combine(
               meta.timeSignatureNumerator,
               meta.timeSignatureDenominator,
               attacks,
@@ -227,12 +280,32 @@ export function fromAlpha(score: AlphaScore): Part[] {
                 ? [...queues.values()].reduce((s, v) => s + v.length, 0)
                 : 0,
               !!meta.isAnacrusis || i === 0,
+              tuning,
             );
+            const changes = meta.tempoAutomations ?? [];
+            for (const a of changes) if (!a.ratioPosition) tempo = a.value;
+            Object.assign(result, {
+              tempo,
+              startRepeat: meta.isRepeatStart,
+              repeat: meta.repeatCount,
+              endings: meta.alternateEndings,
+            });
+            if (changes.some((a) => a.ratioPosition)) {
+              (result.warnings ??= []).push(
+                "mid-bar tempo applies at next bar",
+              );
+              tempo = changes.at(-1)!.value;
+            }
+            return result;
           }),
         },
       ];
     }),
   );
+}
+function markings(list: unknown[]) {
+  const marks = list.filter((v): v is string => typeof v === "string");
+  return marks.length ? { marks } : {};
 }
 export function musicXml(xml: string): Part[] {
   if (/<!ENTITY/i.test(xml)) throw Error("External entities are unsupported.");
@@ -252,6 +325,27 @@ export function musicXml(xml: string): Part[] {
       chromatic = 0;
     const pending = new Map<string, RawGrace[]>();
     const measures = [...part.querySelectorAll("measure")];
+    const strings = [...(measures[0]?.querySelectorAll("staff-tuning") ?? [])];
+    const tuning = strings.length
+      ? strings
+          .sort(
+            (a, b) =>
+              Number(a.getAttribute("line")) - Number(b.getAttribute("line")),
+          )
+          .map(
+            (t) =>
+              midi(
+                (t.querySelector("tuning-step")?.textContent ?? "") +
+                  (t.querySelector("tuning-octave")?.textContent ?? ""),
+              ) + Number(t.querySelector("tuning-alter")?.textContent ?? 0),
+          )
+      : tunings.Standard;
+    const capo = Number(measures[0]?.querySelector("capo")?.textContent ?? 0);
+    let currentTempo = Number(
+        measures[0]?.querySelector("sound[tempo]")?.getAttribute("tempo") || 80,
+      ),
+      endings = 0,
+      retuned = false;
     const bars = measures.map((bar, index) => {
       const value = (selector: string, otherwise: number) =>
         Number(bar.querySelector(selector)?.textContent || otherwise);
@@ -268,6 +362,26 @@ export function musicXml(xml: string): Part[] {
         items: [],
         problem,
       });
+      if (index && bar.querySelector("staff-tuning,capo")) retuned = true;
+      if (retuned) return fail("Check a tuning or capo change in the original");
+      const changes = [...bar.querySelectorAll("sound[tempo]")];
+      const mid = changes.filter((t) => {
+        const dir = t.closest("direction") ?? t;
+        return (
+          Number(dir.querySelector("offset")?.textContent) > 0 ||
+          [...bar.children].some(
+            (el) =>
+              el.localName === "note" && el.compareDocumentPosition(dir) & 4,
+          )
+        );
+      });
+      for (const t of changes)
+        if (!mid.includes(t)) currentTempo = Number(t.getAttribute("tempo"));
+      const ending = bar.querySelector('ending[type="start"]');
+      if (ending)
+        endings = (ending.getAttribute("number") ?? "1")
+          .split(",")
+          .reduce((v, k) => v | (1 << (Number(k) - 1)), 0);
       if (bar.querySelector("unpitched"))
         return fail("Unpitched notation needs a pitched guitar part");
       for (const n of bar.children) {
@@ -344,28 +458,67 @@ export function musicXml(xml: string): Part[] {
             Number(n.querySelector("alter")?.textContent || 0) +
             12 * octaves +
             chromatic;
-          const open = tunings.Standard.findLastIndex(
-            (v, i) => v <= m && !occupied.some((x) => x.s === 6 - i),
+          const open = tuning.findLastIndex(
+            (v, i) =>
+              v + capo <= m && !occupied.some((x) => x.s === tuning.length - i),
           );
-          s = 6 - open;
-          f = m - tunings.Standard[open];
+          s = tuning.length - open;
+          f = m - tuning[open] - capo;
         }
-        if (grace) occupied.push({ s, f });
+        const tone = {
+          s,
+          f,
+          ...(n.querySelector("notehead")?.textContent === "x"
+            ? { dead: true }
+            : {}),
+          ...markings([
+            n.querySelector('tie[type="stop"],tied[type="stop"]') && "tie",
+            ...Object.entries({
+              "hammer-on": "H",
+              "pull-off": "P",
+              slide: "sl",
+              glissando: "sl",
+              bend: "bend",
+              vibrato: "vib",
+              harmonic: "harm",
+              "palm-mute": "PM",
+              tap: "tap",
+            }).map(([k, v]) => n.querySelector(k) && v),
+          ]),
+        };
+        if (grace) occupied.push(tone);
         else if (chord && prior && prior.length === length) {
-          prior.notes.push({ s, f });
+          prior.notes.push(tone);
           attacks.pop();
-        } else item.notes.push({ s, f });
+        } else item.notes.push(tone);
       }
-      return combine(
+      const result = combine(
         beats,
         den,
         attacks,
         index === measures.length - 1 ? pending.size : 0,
         index === 0 || bar.getAttribute("implicit") === "yes",
+        tuning,
       );
+      const back = bar.querySelector('repeat[direction="backward"]');
+      Object.assign(result, {
+        tempo: currentTempo,
+        startRepeat: !!bar.querySelector('repeat[direction="forward"]'),
+        repeat: back ? Number(back.getAttribute("times") || 2) : 0,
+        endings,
+      });
+      if (bar.querySelector('ending[type="stop"],ending[type="discontinue"]'))
+        endings = 0;
+      if (mid.length) {
+        (result.warnings ??= []).push("mid-bar tempo applies at next bar");
+        currentTempo = Number(mid.at(-1)!.getAttribute("tempo"));
+      }
+      return result;
     });
     return {
       title,
+      tuning,
+      capo,
       tempo,
       name:
         doc.querySelectorAll("part-name")[i]?.textContent || "Part " + (i + 1),
@@ -380,8 +533,19 @@ export function passage(
   id: string,
   group: number,
   countRests = false,
+  repeats = false,
 ): Study {
-  const selected = part.bars.slice(start - 1, end).map((b) => {
+  const { tuning = tunings.Standard, capo = 0 } = part;
+  if (
+    tuning.length < 6 ||
+    tuning.length > 8 ||
+    !Number.isInteger(capo) ||
+    capo < 0 ||
+    capo > 24 ||
+    tuning.some((m) => !Number.isInteger(m) || m < 0 || m + capo + 30 > 127)
+  )
+    throw Error("Check tuning and capo. Choose a six to eight string part.");
+  const written = part.bars.slice(start - 1, end).map((b) => {
     if (!countRests || !b.problem) return b;
     const rest = combine(b.beats, b.den, [], 0, false);
     rest.warnings = ["Counted rest replacing measure · " + b.problem];
@@ -393,11 +557,41 @@ export function passage(
     start < 1 ||
     end < start ||
     end > part.bars.length ||
-    !selected.length
+    !written.length
   )
     throw Error(
       "Choose consecutive measures between 1 and " + part.bars.length + ".",
     );
+  const order: number[] = [];
+  let left = -1,
+    pass = 1;
+  for (let i = 0; i < written.length; i++) {
+    const b = written[i];
+    if (repeats && b.startRepeat) {
+      if (left >= 0) throw Error("Nested repeat. Switch to written order.");
+      left = i;
+      pass = 1;
+    }
+    if (!repeats || !b.endings || b.endings & (1 << (pass - 1))) order.push(i);
+    if (repeats && b.repeat && b.repeat > 1) {
+      if (
+        b.repeat > 8 ||
+        !Number.isInteger(b.repeat) ||
+        (left < 0 && (start !== 1 || pass > 1))
+      )
+        throw Error("Select the complete repeat or use written order.");
+      for (pass = 2; pass <= b.repeat; pass++) {
+        for (let j = Math.max(0, left); j <= i; j++)
+          if (!written[j].endings || written[j].endings! & (1 << (pass - 1)))
+            order.push(j);
+      }
+      pass = b.repeat;
+      left = -1;
+    }
+  }
+  if (!order.length || (repeats && left >= 0))
+    throw Error("Select the complete repeat or use written order.");
+  const selected = order.map((i) => written[i]);
   const { beats, den } = selected[0];
   const pulse = selected.every((b) => b.den === den) ? den : 4;
   const warnings: string[] = [];
@@ -405,13 +599,13 @@ export function passage(
     if (b.problem || !b.items.length)
       throw Error(
         "Measure " +
-          (start + i) +
+          (start + order[i]) +
           " · " +
           (b.problem || "No readable rhythm") +
           ". Choose another range or track.",
       );
     if (b.warnings?.length)
-      warnings.push("M" + (start + i) + " " + b.warnings.join(", "));
+      warnings.push("M" + (start + order[i]) + " " + b.warnings.join(", "));
   });
   const sub =
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 24, 32, 48, 60, 96].find((k) =>
@@ -429,18 +623,18 @@ export function passage(
     let elapsed = 0,
       units = 0;
     const events: Event[] = b.items.map((item) => {
-      const position = ({ s, f, dead, hold }: Tone): Position => {
+      const position = ({ s, f, dead, hold, marks }: Tone): Position => {
         if (
           !Number.isInteger(f) ||
           !Number.isInteger(s) ||
           s < 1 ||
-          s > 6 ||
+          s > tuning.length ||
           f < 0 ||
           f > 30
         )
           throw Error(
             "Measure " +
-              (start + i) +
+              (start + order[i]) +
               " · Invalid position on string " +
               s +
               ", fret " +
@@ -450,7 +644,8 @@ export function passage(
         return {
           s,
           f,
-          midi: tunings.Standard[6 - s] + f,
+          midi: tuning[tuning.length - s] + f + capo,
+          ...(marks ? { marks } : {}),
           hand: dead ? "X" : "?",
           finger: 0,
           ...(hold ? { hold: ((hold * pulse) / 4) * sub } : {}),
@@ -461,7 +656,9 @@ export function passage(
       const duration = Math.round(elapsed) - units;
       units += duration;
       if (duration < 1 || !Number.isFinite(duration))
-        throw Error("Measure " + (start + i) + " · Invalid rhythmic duration.");
+        throw Error(
+          "Measure " + (start + order[i]) + " · Invalid rhythmic duration.",
+        );
       return {
         notes,
         ...(item.ornaments
@@ -490,19 +687,23 @@ export function passage(
   });
   if (!bars.flat().some((e) => e.notes.length))
     throw Error("Choose a passage with sounding notes.");
+  const tempos = selected.map((b) => b.tempo || part.tempo || 80);
+  if (tempos.some((t) => !Number.isFinite(t) || t < 10 || t > 600))
+    throw Error("Check score tempo.");
   return {
     id,
     group,
     title: part.title + " · " + start + "–" + end,
     level: 3,
-    bpm: Math.max(
-      30,
-      Math.min(240, Math.round(((part.tempo || 80) * pulse) / 4)),
-    ),
+    bpm: Math.max(30, Math.min(240, Math.round((tempos[0] * pulse) / 4))),
     tuning: "Standard",
     meter: [beats, den],
     source: {
       first: start,
+      tuning,
+      capo,
+      tempos,
+      numbers: order.map((i) => i + start),
       pulse,
       meters: selected.map((b) => [b.beats, b.den]),
       warnings,

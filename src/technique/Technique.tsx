@@ -8,6 +8,8 @@ import {
   takes,
   complete,
   best,
+  week,
+  records as peaks,
   stages,
   type Collection,
 } from "./training";
@@ -18,11 +20,13 @@ export default function Technique({
   initial = -1,
   songs,
   importScore,
+  theory,
   ear,
 }: {
   initial?: number;
   importScore: (i: number) => void;
   songs: (i: number) => void;
+  theory: (i: number) => void;
   ear: (i: number) => void;
 }) {
   const { rows } = useProfile(),
@@ -32,6 +36,7 @@ export default function Technique({
     [id, pick] = useState(""),
     [plan, setPlan] = useState<Collection>(),
     [index, at] = useState(0);
+  const [query, search] = useState("");
   const study = lessons.find((x) => x.id === id);
   function start(id: string) {
     pick(id);
@@ -69,6 +74,13 @@ export default function Technique({
           <button className="primary" onClick={() => importScore(family)}>
             Import Guitar Pro / MusicXML
           </button>
+          <button
+            onClick={() =>
+              theory([0, 2, 1, 3, 5, 6, 6, 0, 1, 7, 8, 10][family])
+            }
+          >
+            Related theory
+          </button>
           <button onClick={() => songs(family)}>Repertoire</button>
           {tabs.map((x, i) => (
             <button
@@ -95,7 +107,14 @@ export default function Technique({
               const items = lessons.filter((s) => s.group === i),
                 count = items.filter((s) => complete(history, s.id)).length;
               return (
-                <button className="course" key={name} onClick={() => open(i)}>
+                <button
+                  className="course"
+                  key={name}
+                  onClick={() => {
+                    search("");
+                    open(i);
+                  }}
+                >
                   <div className="between">
                     <span className="eyebrow">
                       Series {String(i + 1).padStart(2, "0")}
@@ -103,7 +122,12 @@ export default function Technique({
                     <ChevronRight size={17} />
                   </div>
                   <h3>{name}</h3>
-                  <small>{items.map((s) => s.title).join(" · ")}</small>
+                  <small>
+                    {items
+                      .slice(0, 3)
+                      .map((s) => s.title)
+                      .join(" · ")}
+                  </small>
                   <div className="row">
                     <progress value={count} max={items.length} />
                     <small>
@@ -131,14 +155,37 @@ export default function Technique({
             <button className="primary" onClick={() => importScore(family)}>
               Import Guitar Pro / MusicXML
             </button>
+            <button
+              onClick={() =>
+                theory([0, 2, 1, 3, 5, 6, 6, 0, 1, 7, 8, 10][family])
+              }
+            >
+              Related theory
+            </button>
             <button onClick={() => songs(family)}>Optional songs</button>
           </div>
           <p>
             Complete each study with three full, clean self-assessments. Use the
             tab and click at any speed. Take breaks between sets.
           </p>
+          <label>
+            Find a study
+            <input
+              type="search"
+              placeholder="Skill, title or level"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
           {lessons
-            .filter((x) => x.group === family)
+            .filter(
+              (x) =>
+                x.group === family &&
+                [x.title, x.skill, x.apply, "Level " + x.level]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(query.trim().toLowerCase()),
+            )
             .map((s, i) => (
               <button key={s.id} className="strip" onClick={() => start(s.id)}>
                 <b>{complete(history, s.id) ? <Check /> : i + 1}</b>
@@ -146,8 +193,8 @@ export default function Technique({
                   {s.title}
                   <small>{s.skill}</small>
                   <small>
-                    {s.bpm} BPM · {s.meter.join("/")} · {s.sub} slots per click
-                    · {s.tuning}
+                    Level {s.level} · {s.bpm} BPM · {s.meter.join("/")} ·{" "}
+                    {s.sub} slots per click · {s.tuning}
                   </small>
                 </div>
                 <ChevronRight />
@@ -294,7 +341,9 @@ function History({ play }: { play: (id: string) => void }) {
       (group < 0 || x.group === group) &&
       (!division || x.division === division),
   );
-  const measured = a.filter((x) => x.result && !x.result.uncertain);
+  const measured = a.filter(
+    (x) => x.result && !x.result.uncertain && !x.result.timingOnly,
+  );
   const sum = (field: "correct" | "expected") =>
     measured.reduce((n, x) => n + x.result![field], 0);
   const records = Array.from(new Set(a.map((x) => x.id + "-" + x.division)));
@@ -339,6 +388,30 @@ function History({ play }: { play: (id: string) => void }) {
           </div>
         ))}
       </div>
+      <details open>
+        <summary>Last seven days by technique</summary>
+        {families.map((name, i) => {
+          const r = week(a.filter((x) => x.group === i));
+          const [id, first, last, start, end] = r.trouble?.[0].split("/") ?? [];
+          if (!r.days && !r.prior) return null;
+          return (
+            <p key={name}>
+              <b>{name}</b> · {r.days} days · {r.minutes.toFixed(1)} min
+              (previous {r.prior.toFixed(1)}) · {r.clean} self-rated clean ·{" "}
+              {r.audio} audio matches{" "}
+              {r.spread !== null && " · " + r.spread + " ms mean timing spread"}
+              {r.trouble && (
+                <small>
+                  Revisit {lessons.find((x) => x.id === id)?.title} · M
+                  {+first + 1} event {+start + 1} to M{+last + 1}{" "}
+                  {+end >= 0 ? "event " + (+end + 1) : "end"} · {r.trouble[1]}{" "}
+                  difficult takes
+                </small>
+              )}
+            </p>
+          );
+        })}
+      </details>
       {!a.length && <p>No rated takes in this selection.</p>}
       {records.map((key) => {
         const list = a.filter((x) => x.id + "-" + x.division === key),
@@ -350,8 +423,10 @@ function History({ play }: { play: (id: string) => void }) {
               {lessons.find((x) => x.id === last.id)?.title} · {last.division}{" "}
               per click
               <small>
-                Best full take {best(list) || "—"} BPM · Latest{" "}
-                {last.nps.toFixed(2)} notes/s
+                30s sustainable {peaks(list).sustained || "—"} · Burst{" "}
+                {peaks(list).burst || "—"} · Audio matched{" "}
+                {peaks(list).audio || "—"} · Best full take {best(list) || "—"}{" "}
+                BPM · Latest {last.nps.toFixed(2)} notes/s
               </small>
               <div className="trend" aria-label="Tempo by take, oldest first">
                 {list.slice(-32).map((x, i) => (

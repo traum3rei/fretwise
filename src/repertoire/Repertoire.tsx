@@ -36,6 +36,7 @@ export default function Repertoire({
     [song, select] = useState<Song>(),
     [name, title] = useState(""),
     [by, artist] = useState("");
+  const [repeats, expand] = useState(false);
   const [parts, load] = useState<Part[]>([]),
     [track, choose] = useState(0),
     [start, from] = useState(1),
@@ -162,6 +163,7 @@ export default function Repertoire({
             "clip-" + crypto.randomUUID(),
             tag,
             countRests,
+            repeats,
           )
         : undefined;
       const change: Partial<Shelf> = {};
@@ -299,7 +301,7 @@ export default function Repertoire({
             {cloud
               ? "Saving uploads the complete file to your private account. Open it on another device to choose new measures."
               : "Guest passages stay here. Sign in before importing to save full files across devices."}{" "}
-            Choose a standard-tuned six-string part.
+            Choose a six-, seven- or eight-string guitar part.
           </p>
           <label>
             Choose a Guitar Pro or MusicXML file · up to 5 MB
@@ -457,10 +459,23 @@ export default function Repertoire({
                   </label>
                 </>
               )}
+              {part.bars.some((b) => b.repeat || b.startRepeat) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={repeats}
+                    onChange={(e) => expand(e.target.checked)}
+                  />
+                  Play simple repeats and numbered endings
+                </label>
+              )}
               <small>
                 Practice the whole track or select a range. Check positions
-                against the original. Fingerings, other ornaments, repeats and
-                tempo changes are omitted.
+                against the original. Written order by default. Simple repeats
+                only. Check navigation jumps, fingering, dynamics, bends,
+                harmonic pitches and other effects in the original. The guide
+                plays basic fret pitches and ties. Without explicit tab, string
+                positions are estimates.
               </small>
               <div className="row">
                 {source && cloud && (

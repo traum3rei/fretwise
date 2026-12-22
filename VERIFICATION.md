@@ -51,3 +51,9 @@ The Supabase JS client was exercised against simulated HTTP responses with jsdom
 ### Private library acceptance check
 
 Apply all migrations to a disposable project and run tests/security.sql. Sign in as A on a laptop. Save an authorized score exceeding eight bars, select two measures and adjust BPM. After sync, sign in as A on a phone. Open the saved passage, verify the settings and open the original to save measures beyond bar eight. Confirm the new passage appears on the laptop. Switch to B and check both the library and direct Storage access to A’s path. Read, insert and delete attempts against that path must fail. Verify guest isolation, legacy passage migration, interrupted saves, account deletion and cache cleanup. The local suite uses simulated services for these workflows. It cannot verify the hosted policies.
+
+### Fast training
+
+Run npm run benchmark to regenerate [the synthetic matrix](BENCHMARK.md). 396 isolated synthetic sequences at 125 ms and above matched in full. Overlap matched 30% of complete sequences. Restrict hands-free advancement to separated, non-ringing single-note attacks at tested sample rates and at least 125 ms per slot. The threshold is provisional. No inference about real instrument accuracy follows. Chords, complex attacks and rapid passages require manual grading. Timing only uses level transitions and can miss smooth legato. Use headphones. Verify with a physical loopback before interpreting offsets as player error.
+
+378 tests passed after workshop expansion. Depth tests check distinct scores, sounding pitches in selected grips, same-string legato direction and family counts. They cannot establish comfortable execution.

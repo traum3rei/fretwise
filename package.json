@@ -6,24 +6,25 @@
     "dev": "vite",
     "standalone": "node standalone.mjs",
     "build": "tsc && vite build",
-    "test": "vitest run tests/unit.test.ts tests/interaction.test.ts tests/cloud.test.ts tests/password.test.ts tests/technique.test.ts tests/repertoire.test.ts",
-    "e2e": "playwright test"
+    "test": "vitest run tests/unit.test.ts tests/interaction.test.ts tests/cloud.test.ts tests/password.test.ts tests/technique.test.ts tests/repertoire.test.ts tests/depth.test.ts",
+    "e2e": "playwright test",
+    "benchmark": "vitest run tests/recognition.benchmarks.test.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.117.3",
+    "lucide-react": "1.55.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "@supabase/supabase-js": "2.117.3",
-    "zustand": "5.0.14",
-    "lucide-react": "1.55.0"
+    "zustand": "5.0.14"
   },
   "devDependencies": {
-    "vite": "8.3.4",
-    "vitest": "4.1.11",
     "@playwright/test": "1.64.1",
-    "typescript": "5.9.3",
+    "@types/node": "20.19.43",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "@types/node": "20.19.43",
-    "jsdom": "27.4.0"
+    "jsdom": "27.4.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.4",
+    "vitest": "4.1.11"
   }
 }

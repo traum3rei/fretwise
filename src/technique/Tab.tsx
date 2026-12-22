@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { note, tunings } from "../theory";
 import { gestures, type Timed } from "./score";
 export function Tab({
+  tuning = tunings.Standard,
+  numbers,
   origin = 1,
   events: all,
   index,
   division,
 }: {
+  tuning?: number[];
+  numbers?: number[];
   origin?: number;
   events: Timed[];
   index: number;
@@ -28,10 +32,15 @@ export function Tab({
     if (el && active) el.scrollLeft = active.offsetLeft - el.clientWidth * 0.35;
     else if (el) el.scrollLeft = 0;
   }, [index, start]);
+  const number = (bar: number) => numbers?.[bar] ?? bar + origin;
   const width = Math.max(
     58,
     ...events.map(
-      (x) => x.event.notes.map((n) => n.hand).join("+").length * 10 + 24,
+      (x) =>
+        x.event.notes.map((n) => n.marks?.join("/") ?? n.hand).join("+")
+          .length *
+          10 +
+        24,
     ),
   );
   const labels = Array.from(
@@ -48,7 +57,7 @@ export function Tab({
             Previous
           </button>
           <small>
-            Measures {events[0].bar + origin}–{events.at(-1)!.bar + origin}
+            Measures {number(events[0].bar)}–{number(events.at(-1)!.bar)}
           </small>
           <button
             disabled={start + size >= all.length}
@@ -58,17 +67,24 @@ export function Tab({
           </button>
         </div>
       )}
-      <div className="score" ref={ref} aria-label="Rhythmic guitar tablature">
+      <div
+        style={{ "--rows": tuning.length + 3 } as React.CSSProperties}
+        className="score"
+        ref={ref}
+        aria-label="Rhythmic guitar tablature"
+      >
         <div className="track fixed">
           <small>Beat</small>
           <small>Hand</small>
-          {[...tunings.Standard].reverse().map((n, i) => (
+          {[...tuning].reverse().map((n, i) => (
             <b key={i}>{note(n)}</b>
           ))}
           <small>Fret LH</small>
         </div>
         {events.map(({ event: e, bar, unit, grace }, i) => {
-          const hand = e.notes.map((n) => n.hand).join("+");
+          const hand = e.notes
+            .map((n) => n.marks?.join("/") ?? n.hand)
+            .join("+");
           const symbol =
             e.kind === "body" ? "Hit" : e.kind === "rest" ? "Rest" : hand;
           return (
@@ -106,7 +122,7 @@ export function Tab({
                     ? "↗"
                     : "↓"
                   : unit === 0
-                    ? "M" + (bar + origin) + " · 1"
+                    ? "M" + number(bar) + " · 1"
                     : unit % division === 0
                       ? 1 + unit / division
                       : "·"}
@@ -116,22 +132,24 @@ export function Tab({
                 {grace ? "gr." : symbol}
                 {e.art === "short" ? "·" : e.art === "ring" ? "~" : ""}
               </b>
-              {[1, 2, 3, 4, 5, 6].map((s) => {
-                const n = e.notes.find((x) => x.s === s);
-                return (
-                  <div key={s} className="wire">
-                    {n && (
-                      <strong>
-                        {e.kind === "mute" || n.hand === "X"
-                          ? "×"
-                          : n.hand === "N"
-                            ? "‹" + n.f + "›"
-                            : n.f}
-                      </strong>
-                    )}
-                  </div>
-                );
-              })}
+              {tuning
+                .map((_, j) => j + 1)
+                .map((s) => {
+                  const n = e.notes.find((x) => x.s === s);
+                  return (
+                    <div key={s} className="wire">
+                      {n && (
+                        <strong>
+                          {e.kind === "mute" || n.hand === "X"
+                            ? "×"
+                            : n.hand === "N"
+                              ? "‹" + n.f + "›"
+                              : n.f}
+                        </strong>
+                      )}
+                    </div>
+                  );
+                })}
               <small>
                 {e.notes.map((n) => n.finger || "–").join("+") || "·"}
                 {e.duration > 1 ? " ×" + e.duration : ""}
@@ -144,13 +162,14 @@ export function Tab({
       <details>
         <summary>Reading the score</summary>
         <p>
-          High E is on top. Fret numbers sit on the strings. Read simultaneous
-          hand and finger labels from bass to treble. Left hand 1–4 runs from
-          index to little finger. A dash means open or picking-hand contact.
-          Each column lasts one grid slot unless × gives a longer duration. ›
-          accents, · after an action cuts short, ~ rings. For artificial and
-          tapped harmonics, touch twelve frets above the shown held pitch. Use
-          headphones for mic practice.
+          String one is on top. H/P marks legato, sl slide, PM palm mute, vib
+          vibrato and harm harmonic. Tie sustains a preceding pitch. Fret
+          numbers sit on the strings. Read simultaneous hand and finger labels
+          from bass to treble. Left hand 1–4 runs from index to little finger. A
+          dash means open or picking-hand contact. Each column lasts one grid
+          slot unless × gives a longer duration. › accents, · after an action
+          cuts short, ~ rings. For artificial and tapped harmonics, touch twelve
+          frets above the shown held pitch. Use headphones for mic practice.
         </p>
       </details>
     </>

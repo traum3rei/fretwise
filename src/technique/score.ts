@@ -54,6 +54,9 @@ export const gestures: Record<Hand, string> = {
   F: "hammer from silence",
 };
 export type Position = {
+  marks?: string[];
+  continued?: boolean;
+  gateMs?: number;
   hold?: number;
   s: number;
   f: number;
@@ -77,6 +80,10 @@ export type Event = {
 export type Study = {
   source?: {
     first: number;
+    tuning?: number[];
+    capo?: number;
+    tempos?: number[];
+    numbers?: number[];
     pulse: number;
     meters: [number, number][];
     warnings: string[];
@@ -191,6 +198,7 @@ export function variation(study: Study, shift: number) {
 }
 export type Timed = {
   grace?: "before" | "on";
+  pulseMs?: number;
   anchor?: number;
   event: Event;
   bar: number;
@@ -205,8 +213,17 @@ export function timeline(
   first = 0,
   last = study.bars.length - 1,
   shift = 0,
+  startNote = 0,
+  endNote = study.bars[last]?.length - 1,
 ) {
   if (
+    !Number.isInteger(startNote) ||
+    !Number.isInteger(endNote) ||
+    startNote < 0 ||
+    endNote < 0 ||
+    startNote >= study.bars[first]?.length ||
+    endNote >= study.bars[last]?.length ||
+    (first === last && endNote < startNote) ||
     !Number.isFinite(bpm) ||
     !Number.isInteger(first) ||
     !Number.isInteger(last) ||
@@ -220,26 +237,60 @@ export function timeline(
     throw Error("Invalid loop");
   const bars = shift === 0 ? study.bars : variation(study, shift);
   const step = 60000 / bpm / division;
-  let units = 0;
+  let duration = 0;
   const events: Timed[] = [];
   for (let bar = first; bar <= last; bar++) {
+    const tempos = study.source?.tempos;
+    const pulseMs = (60000 / bpm) * (tempos ? tempos[0] / tempos[bar] : 1);
+    const local = pulseMs / division;
     let unit = 0;
-    for (const event of bars[bar]) {
+    for (const event of bars[bar].slice(
+      bar === first ? startNote : 0,
+      bar === last ? endNote + 1 : undefined,
+    )) {
       events.push({
         event,
         bar,
         unit,
-        ms: (units + unit) * step,
-        length: event.duration * step,
+        pulseMs,
+        ms: duration + unit * local,
+        length: event.duration * local,
       });
       unit += event.duration;
     }
-    units += unit;
+    duration += unit * local;
   }
-  const duration = units * step;
   const performed = ornamentTimeline(events, 60000 / bpm, step);
+  // Resolve ties after grace scheduling. Start a fresh attack if a loop
+  // begins on a continuation or a different pitch interrupts the string.
+  const active = new Map<number, { n: Position; ms: number }>();
+  if (study.source)
+    for (const t of performed) {
+      t.event = {
+        ...t.event,
+        notes: t.event.notes.map((source) => {
+          const n = { ...source };
+          n.gateMs = n.hold ? (n.hold * t.pulseMs!) / division : t.length;
+          const prev = active.get(n.s);
+          if (
+            n.marks?.includes("tie") &&
+            prev &&
+            prev.n.midi === n.midi &&
+            Math.abs(prev.ms + prev.n.gateMs! - t.ms) < 1
+          ) {
+            prev.n.gateMs! += n.gateMs;
+            n.continued = true;
+          } else active.set(n.s, { n, ms: t.ms });
+          return n;
+        }),
+      };
+    }
   const notes = performed.reduce(
-    (a, x) => a + (x.event.kind === "strike" ? x.event.notes.length : 0),
+    (a, x) =>
+      a +
+      (x.event.kind === "strike"
+        ? x.event.notes.filter((n) => !n.continued).length
+        : 0),
     0,
   );
   return {
@@ -247,6 +298,6 @@ export function timeline(
     duration,
     step,
     nps: (notes * 1000) / duration,
-    beat: 60000 / bpm,
+    beat: events[0]?.pulseMs ?? 60000 / bpm,
   };
 }

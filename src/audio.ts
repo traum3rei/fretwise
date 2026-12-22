@@ -1,3 +1,4 @@
+import { hopSize, type Detection } from "./attack-tracker";
 import { useEffect, useRef, useState } from "react";
 import { hz } from "./theory";
 import type { Frame } from "./dsp";
@@ -51,6 +52,7 @@ export function useMic(
   enabled: boolean,
   multi: boolean,
   onNotes?: (m: number[], firstFrame: number) => void,
+  mode: "standard" | "fast" | "timing" = "standard",
 ) {
   const { device, channel, threshold, tolerance, settle } = prefs(
     useData((s) => s.rows),
@@ -99,28 +101,54 @@ export function useMic(
       await ctx.audioWorklet.addModule("/capture.js");
       if (gone) return;
       const n = new AudioWorkletNode(ctx, "capture", {
-        processorOptions: { channel },
+        processorOptions: {
+          channel,
+          hop: mode === "standard" ? 2048 : hopSize(ctx.sampleRate),
+        },
       });
       w = new Worker(new URL("./listen.worker.ts", import.meta.url), {
         type: "module",
       });
       ctx.createMediaStreamSource(stream).connect(n);
       n.connect(ctx.destination);
-      n.port.onmessage = (e) =>
-        w?.postMessage({
-          block: e.data,
-          rate: ctx?.sampleRate,
-          multi,
-          threshold,
-        });
+      n.port.onmessage = ({ data: { block, end } }) => {
+        if (!ctx || gone) return;
+        const stamp = performance.now() + 1000 * (end - ctx.currentTime);
+        w?.postMessage(
+          {
+            block,
+            stamp,
+            rate: ctx.sampleRate,
+            multi,
+            threshold,
+            tolerance,
+            fast: mode !== "standard",
+          },
+          [block.buffer],
+        );
+      };
       let firstFrame = 0,
         previous = "",
         count = 0,
         sent = "",
         quiet = 0;
       w.onerror = () => err("Analysis unavailable. Switch to touch.");
-      w.onmessage = ({ data: f }: { data: Frame }) => {
+      w.onmessage = ({ data: f }: { data: Detection }) => {
+        if (gone) return;
         set(f);
+        if (mode !== "standard") {
+          const when = mode === "timing" ? f.attack : f.hit;
+          if (
+            when !== undefined &&
+            when > mute &&
+            performance.now() - f.stamp < 250
+          )
+            callback.current?.(
+              mode === "timing" ? [] : f.tones.map((t) => t.m),
+              when,
+            );
+          return;
+        }
         if (
           performance.now() < mute ||
           f.level < threshold ||
@@ -142,7 +170,7 @@ export function useMic(
           count = 0;
         }
         count = k === previous ? count + 1 : 1;
-        if (count === 1) firstFrame = performance.now();
+        if (count === 1) firstFrame = f.stamp;
         previous = k;
         if (count >= settle && sent !== k) {
           sent = k;
@@ -158,6 +186,6 @@ export function useMic(
       gone = true;
       close();
     };
-  }, [enabled, multi, device, channel, threshold, tolerance, settle]);
+  }, [enabled, mode, multi, device, channel, threshold, tolerance, settle]);
   return { frame, error };
 }

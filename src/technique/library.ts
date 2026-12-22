@@ -1,3 +1,4 @@
+import { workshops } from "./workshops";
 import { measures, type Study } from "./score";
 export const families = [
   "Fretting hand",
@@ -13,7 +14,7 @@ export const families = [
   "Expression",
   "Modern arrangements",
 ];
-export const lessons: Study[] = [];
+const core: Study[] = [];
 function add(
   group: number,
   id: string,
@@ -31,14 +32,14 @@ function add(
   beats = 4,
   den = 4,
 ) {
-  const previous = lessons.filter((s) => s.group === group);
+  const previous = core.filter((s) => s.group === group);
   const bars = measures(notation, beats, sub);
   const notes = bars.flat(2).flatMap((e) => e.notes);
   const movable = notes.every(
     (n) => n.f > 0 && n.f <= 19 && !"NAKP".includes(n.hand),
   );
   // Moving the entire closed shape towards the bridge preserves string crossings and narrows stretches.
-  lessons.push({
+  core.push({
     group,
     id,
     title,
@@ -604,3 +605,5 @@ add(
   "Compose two more bars with the same rhythm over a different bass.",
   "Record a four-bar arrangement and check whether the melody remains clear at low playback volume.",
 );
+
+export const lessons = workshops(core, families);

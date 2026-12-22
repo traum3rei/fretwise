@@ -1,3 +1,5 @@
+import { note } from "../theory";
+import { Hands } from "./Hands";
 import { cyclesOf } from "./ornaments";
 import type { PracticeSetup } from "../repertoire/library";
 import { useEffect, useRef, useState, useMemo } from "react";
@@ -14,6 +16,9 @@ import {
   best,
   modes,
   reliable,
+  separated,
+  timeOnly,
+  records,
   takes,
   type Grade,
   type Hit,
@@ -54,6 +59,11 @@ export function Trainer({
     [shift, move] = useState(0);
   const [first, from] = useState(setup?.first ?? 0),
     [last, to] = useState(setup?.last ?? study.bars.length - 1);
+  const [startNote, trimHead] = useState(setup?.startNote ?? 0),
+    [endNote, trimTail] = useState(
+      setup?.endNote ?? study.bars[last].length - 1,
+    );
+  const [timing, tapOnly] = useState(false);
   const [needed, requireWins] = useState(setup?.needed ?? 3),
     [increment, inc] = useState(setup?.increment ?? 3),
     [mode, choose] = useState<Mode>(setup?.mode ?? "Ladder");
@@ -85,12 +95,15 @@ export function Trainer({
   const slow = mode === "Contrast" && state.round % 2 === 0;
   const bpm = slow ? Math.max(30, Math.round(state.bpm * 0.7)) : state.bpm;
   const plan = useMemo(
-    () => timeline(study, bpm, division, first, last, shift),
-    [study, bpm, division, first, last, shift],
+    () =>
+      timeline(study, bpm, division, first, last, shift, startNote, endNote),
+    [study, bpm, division, first, last, shift, startNote, endNote],
   );
   const burst = mode === "Burst";
   const [repeats, repeatCount] = useState(setup?.repeats ?? 1);
   const setupKey = JSON.stringify({
+    startNote,
+    endNote,
     bpm: state.bpm,
     target,
     first,
@@ -116,7 +129,7 @@ export function Trainer({
   useEffect(() => {
     build(0);
     set((old) => ({ ...old, wins: 0, round: 0, errors: 0 }));
-  }, [first, last, division, shift, mode, repeats]);
+  }, [first, last, startNote, endNote, division, shift, mode, repeats]);
   const cycles =
     mode === "Endurance"
       ? Math.min(8, 2 + Math.floor(endurance / needed))
@@ -131,36 +144,74 @@ export function Trainer({
   const duration = length * cycles;
   const nps =
     (events.reduce(
-      (a, x) => a + (x.event.kind === "strike" ? x.event.notes.length : 0),
+      (a, x) =>
+        a +
+        (x.event.kind === "strike"
+          ? x.event.notes.filter((n) => !n.continued).length
+          : 0),
       0,
     ) *
       1000) /
     duration;
   const poly = events.some((x) => x.event.notes.length > 1);
-  const eligible = reliable(events, plan.step);
+  const marked = events.some(
+    (e) =>
+      e.event.notes.some((n) => n.marks?.length) ||
+      Math.abs((e.pulseMs ?? plan.beat) - plan.beat) > 0.01,
+  );
+  const canAdvance = !marked && separated(events, plan.step) && !timing;
+  const eligible = timing
+    ? events.length <= 256
+    : !marked && (canAdvance || reliable(events, plan.step));
+  const peaks = records(mine);
   const activeMic = mic && eligible && phase !== "listen";
-  const { frame, error } = useMic(activeMic, poly, (notes, stamp) => {
-    const tr = transport.current;
-    if (!tr || demo.current) return;
-    const ms = tr.elapsed() - (performance.now() - stamp);
-    if (ms >= events[0].ms + latency - 180 && ms < duration + latency + 180)
-      hits.current.push({ notes, ms });
-  });
+  const { frame, error } = useMic(
+    activeMic,
+    poly && !timing,
+    (notes, stamp) => {
+      const tr = transport.current;
+      if (!tr || demo.current) return;
+      const ms = tr.elapsed() - (performance.now() - stamp);
+      if (ms >= events[0].ms + latency - 180 && ms < duration + latency + 180)
+        hits.current.push({ notes, ms });
+    },
+    timing ? "timing" : poly ? "standard" : "fast",
+  );
   const signal = useRef(false);
   signal.current = !!frame && !error;
+  const verifiedRate = useRef(false);
+  verifiedRate.current = !!frame && [16000, 44100, 48000].includes(frame.rate);
   const wrong =
-    s.tuning !== study.tuning ||
-    events.some((e) =>
-      e.event.notes.some(
-        (n) => n.f > s.frets || ("KA".includes(n.hand) && n.f + 12 > s.frets),
-      ),
-    );
+    !study.source?.tuning &&
+    (s.tuning !== study.tuning ||
+      events.some((e) =>
+        e.event.notes.some(
+          (n) => n.f > s.frets || ("KA".includes(n.hand) && n.f + 12 > s.frets),
+        ),
+      ));
   const locked = phase !== "idle";
   const played = sessionTakes.reduce((a, x) => a + x.ms, 0);
   const origin = study.source?.first ?? 1;
   const playingBar = events[index]?.bar ?? first;
   const countLabel = (study.meter[0] * study.sub) / division;
   const delta = mode === "Burst" ? Math.max(3, rest) : rest;
+  function preset(style: "light" | "score" | "long") {
+    const light = style === "light",
+      bpm = light ? Math.round(study.bpm * 0.75) : study.bpm;
+    choose("Manual");
+    from(0);
+    trimHead(0);
+    const final = light ? 0 : study.bars.length - 1;
+    to(final);
+    trimTail(study.bars[final].length - 1);
+    repeatCount(style === "long" ? 4 : 1);
+    repeat(false);
+    divide(study.sub);
+    move(0);
+    set({ bpm, errors: 0, wins: 0, round: 0 });
+    goal(Math.max(target, bpm));
+    report(undefined);
+  }
   function silence() {
     cancelAnimationFrame(animation.current);
     transport.current?.stop();
@@ -192,7 +243,16 @@ export function Trainer({
       shift,
       first,
       last,
-      full: !burst && first === 0 && last === study.bars.length - 1,
+      mode,
+      startNote,
+      endNote,
+      cycles,
+      full:
+        startNote === 0 &&
+        endNote === study.bars[last].length - 1 &&
+        !burst &&
+        first === 0 &&
+        last === study.bars.length - 1,
       session,
       result: r,
     };
@@ -263,10 +323,21 @@ export function Trainer({
         }
         const r =
           activeMic && signal.current
-            ? assess(events, hits.current, latency, plan.step)
+            ? (timing ? timeOnly : assess)(
+                events,
+                hits.current,
+                latency,
+                plan.step,
+              )
             : undefined;
         report(r);
-        if (r && handsFree && accurate(r, plan.step)) {
+        if (
+          r &&
+          verifiedRate.current &&
+          canAdvance &&
+          handsFree &&
+          accurate(r, plan.step)
+        ) {
           rate("audio", r);
           return;
         }
@@ -303,6 +374,14 @@ export function Trainer({
       </div>
       <h1>{study.title}</h1>
       <p>{study.skill}</p>
+      {study.source?.tuning && (
+        <p>
+          Low to high ·{" "}
+          {study.source.tuning.map((m) => note(m, true)).join(" ")} · Capo{" "}
+          {study.source.capo} · Frets relative to capo. Tempo follows the score
+          in proportion to your starting BPM. Articulations are visual cues.
+        </p>
+      )}
       <details>
         <summary>Execution & musical application</summary>
         {Object.entries({
@@ -319,6 +398,26 @@ export function Trainer({
           </p>
         ))}
       </details>
+      {!study.id.startsWith("clip-") && (
+        <>
+          <Hands
+            events={events.slice(0, events.length / cycles)}
+            index={index}
+            left={s.left}
+          />
+          <div className="row">
+            <button disabled={locked} onClick={() => preset("light")}>
+              Slow first bar
+            </button>
+            <button disabled={locked} onClick={() => preset("score")}>
+              Written pace
+            </button>
+            <button disabled={locked} onClick={() => preset("long")}>
+              Four-cycle challenge
+            </button>
+          </div>
+        </>
+      )}
       {minutes && (
         <div className="between">
           <b>
@@ -346,7 +445,7 @@ export function Trainer({
           <b>
             {study.source
               ? "M" +
-                (origin + playingBar) +
+                (study.source.numbers?.[playingBar] ?? origin + playingBar) +
                 " · " +
                 study.source.meters[playingBar].join("/") +
                 " · 1/" +
@@ -390,8 +489,15 @@ export function Trainer({
             Check their articulation yourself.
           </small>
         )}
+        <small>
+          Full clean {peaks.peak || "—"} · 30s sustained{" "}
+          {peaks.sustained || "—"} · burst {peaks.burst || "—"} · audio matched{" "}
+          {peaks.audio || "—"} BPM
+        </small>
         <Tab
           key={first + "-" + last}
+          tuning={study.source?.tuning}
+          numbers={study.source?.numbers}
           origin={origin}
           events={events.slice(0, events.length / cycles)}
           index={index}
@@ -442,7 +548,10 @@ export function Trainer({
             <b>
               {result.uncertain
                 ? "Uncertain signal"
-                : result.correct + " / " + result.expected + " exact attacks"}
+                : result.correct +
+                  " / " +
+                  result.expected +
+                  (result.timingOnly ? " timed attacks" : " exact attacks")}
             </b>
             <p>
               {result.missed} missed · {result.wrong} incorrect · {result.extra}{" "}
@@ -522,18 +631,46 @@ export function Trainer({
           )}
           <Select
             name="From measure"
+            labels={study.source?.numbers?.map(
+              (n, i) => String(i + 1) + " · M" + n,
+            )}
             values={study.bars.map((_, i) => i + origin)}
             value={first + origin}
             set={(v) => {
+              trimHead(0);
+              trimTail(study.bars[Math.max(last, v - origin)].length - 1);
               from(v - origin);
               to(Math.max(last, v - origin));
             }}
           />
           <Select
             name="Through measure"
+            labels={study.source?.numbers
+              ?.slice(first)
+              .map((n, i) => String(i + first + 1) + " · M" + n)}
             values={study.bars.map((_, i) => i + origin).slice(first)}
             value={last + origin}
-            set={(v) => to(v - origin)}
+            set={(v) => {
+              trimTail(study.bars[v - origin].length - 1);
+              to(v - origin);
+            }}
+          />
+          <Select
+            name="Start event in first measure"
+            value={startNote + 1}
+            values={study.bars[first].map((_, i) => i + 1)}
+            set={(v) => {
+              trimHead(v - 1);
+              if (first === last) trimTail(Math.max(endNote, v - 1));
+            }}
+          />
+          <Select
+            name="Last event in final measure"
+            value={endNote + 1}
+            values={study.bars[last]
+              .map((_, i) => i + 1)
+              .slice(first === last ? startNote : 0)}
+            set={(v) => trimTail(v - 1)}
           />
           {study.shifts.length > 1 && (
             <Select
@@ -582,12 +719,19 @@ export function Trainer({
               ["Fretboard", show, neck],
               ["Microphone", mic, listen],
             ] as const
-          ).map(([v, on, toggle]) => (
-            <button key={v} aria-pressed={on} onClick={() => toggle(!on)}>
-              {v}
-            </button>
-          ))}
+          )
+            .filter(([v]) => v !== "Fretboard" || !study.source?.tuning)
+            .map(([v, on, toggle]) => (
+              <button key={v} aria-pressed={on} onClick={() => toggle(!on)}>
+                {v}
+              </button>
+            ))}
         </div>
+        {mic && (
+          <button aria-pressed={timing} onClick={() => tapOnly(!timing)}>
+            Timing only
+          </button>
+        )}
         {mic && eligible && (
           <>
             <Range
@@ -598,9 +742,11 @@ export function Trainer({
               value={latency}
               set={offset}
             />
-            <button aria-pressed={handsFree} onClick={() => auto(!handsFree)}>
-              Hands-free audio progression
-            </button>
+            {canAdvance && verifiedRate.current && (
+              <button aria-pressed={handsFree} onClick={() => auto(!handsFree)}>
+                Hands-free audio progression
+              </button>
+            )}
           </>
         )}
       </fieldset>
@@ -625,7 +771,13 @@ export function Trainer({
             : error ||
               (!frame
                 ? "Waiting for microphone…"
-                : (poly ? "Chord" : "Single-note") +
+                : (timing
+                    ? "Transient timing · rate manually"
+                    : poly
+                      ? "Chord · rate manually"
+                      : canAdvance
+                        ? "Separated notes"
+                        : "Pitch feedback · rate manually") +
                   " input · " +
                   frame.tones.length +
                   " pitches. Use headphones. Match the click on a slow drill and adjust correction by the reported offset. Audio checks pitches and timing only.")}

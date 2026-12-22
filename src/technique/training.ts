@@ -2,6 +2,7 @@ import type { Study, Timed } from "./score";
 import type { Entry } from "../progress";
 export type Hit = { ms: number; notes: number[] };
 export type Result = {
+  timingOnly?: boolean;
   graceHeard?: number;
   graceTotal?: number;
   correct: number;
@@ -186,6 +187,10 @@ export function advance(
   };
 }
 export type Take = {
+  mode?: Mode;
+  startNote?: number;
+  endNote?: number;
+  cycles?: number;
   id: string;
   group: number;
   division: number;
@@ -263,4 +268,92 @@ export function routine(
     pick([9]),
     pick(goal === "Musicality" && level >= 3 ? [11] : [4, 10, 11]),
   ];
+}
+
+// Separated, unornamented single attacks only. The detector never sees this
+// filter. A performance can only advance automatically after exact alignment.
+export function separated(events: Timed[], step: number) {
+  return (
+    step >= 125 &&
+    events.length > 0 &&
+    events.length <= 256 &&
+    events.every(
+      (e) =>
+        !e.grace &&
+        e.event.art !== "ring" &&
+        (e.event.kind === "rest" ||
+          (e.event.kind === "strike" &&
+            e.event.notes.length === 1 &&
+            e.event.notes.every(
+              (n) =>
+                !n.marks?.length &&
+                !n.hold &&
+                n.midi >= 40 &&
+                n.midi <= 88 &&
+                ["D", "U", "i", "p", "m", "a", "?"].includes(n.hand),
+            ))),
+    )
+  );
+}
+export function timeOnly(
+  events: Timed[],
+  hits: Hit[],
+  latency: number,
+  step: number,
+) {
+  const result = assess(
+    events
+      .filter((e) => !e.grace && e.event.kind !== "rest")
+      .map((e) => ({ ...e, event: { ...e.event, kind: "strike", notes: [] } })),
+    hits,
+    latency,
+    step,
+  );
+  return { ...result, timingOnly: true };
+}
+export function records(rows: Take[]) {
+  const max = (a: Take[]) => a.reduce((n, x) => Math.max(n, x.bpm), 0);
+  const clean = rows.filter((x) => x.grade === "clean");
+  return {
+    peak: best(rows),
+    sustained: max(clean.filter((x) => x.full && x.ms >= 30000)),
+    burst: max(clean.filter((x) => x.mode === "Burst")),
+    audio: max(rows.filter((x) => x.grade === "audio" && x.full)),
+  };
+}
+export function week(rows: ReturnType<typeof takes>, now = Date.now()) {
+  const days = 7 * 86400000;
+  const current = rows.filter(
+    (x) => x.at > now - days && x.at <= now && x.grade !== "uncertain",
+  );
+  const last = rows.filter(
+    (x) =>
+      x.at > now - 2 * days && x.at <= now - days && x.grade !== "uncertain",
+  );
+  const minutes = (a: Take[]) => a.reduce((n, t) => n + t.ms, 0) / 60000;
+  const measured = current.flatMap((x) =>
+    x.result && !x.result.uncertain ? [x.result] : [],
+  );
+  const weak = new Map<string, number>();
+  for (const x of current) {
+    const key = [x.id, x.first, x.last, x.startNote ?? 0, x.endNote ?? -1].join(
+      "/",
+    );
+    if (x.grade === "uneven" || x.grade === "tense")
+      weak.set(key, (weak.get(key) ?? 0) + 1);
+  }
+  const trouble = [...weak.entries()]
+    .filter((x) => x[1] >= 2)
+    .sort((a, b) => b[1] - a[1])[0];
+  return {
+    minutes: minutes(current),
+    prior: minutes(last),
+    clean: current.filter((x) => x.grade === "clean").length,
+    days: new Set(current.map((x) => Math.floor(x.at / 86400000))).size,
+    audio: current.filter((x) => x.grade === "audio").length,
+    spread: measured.length
+      ? Math.round(measured.reduce((n, x) => n + x.jitter, 0) / measured.length)
+      : null,
+    trouble,
+  };
 }

@@ -182,6 +182,10 @@ function App() {
               <Ear key={user} initial={link} />
             ) : page === 6 ? (
               <Technique
+                theory={(i) => {
+                  go(0);
+                  course(i);
+                }}
                 key={user}
                 initial={link}
                 songs={(i) => go(8, i)}
