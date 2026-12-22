@@ -105,16 +105,13 @@ export function assessLesson(
       break;
     }
     case "seam": {
-      const a = p.filter(
-        (x) => x.s === 3 && p.some((y) => y.s === 2 && y.m === x.m + 5),
-      )[k];
-      if (!a) throw Error("No crossing");
-      q.show = [a];
-      locate(
-        "Build a perfect fourth above " + note(a.m, true) + " on string 2.",
-        p.filter((x) => x.s === 2 && x.m === a.m + 5),
-        "Subtract the open-string interval from five semitones to find the fret offset.",
-      );
+      const pairs=p.filter(x=>x.s===3&&p.some(y=>y.s===2&&y.f===x.f));
+      const a=pairs[k];
+      if(!a)throw Error("No G-to-B crossing in this fret range");
+      const b=p.find(y=>y.s===2&&y.f===a.f)!;
+      q.show=[a,b];
+      q.sound=[[a.m,b.m]];
+      choice("Open G to open B spans four semitones. What is the same-fret interval?", "Major third · 4 frets",["Major third · 4 frets","Perfect fourth · 5 frets","Perfect fifth · 7 frets","Octave · 12 frets"],"The open strings are G3 and B3. Every same-fret pair on those strings keeps this four-semitone interval.");
       break;
     }
     case "octaves": {

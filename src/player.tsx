@@ -42,7 +42,9 @@ export function Player({
     [seed, setSeed] = useState(
       () => run.seed ?? Math.floor(Math.random() * 1e9),
     );
-  const [mode, modeSet] = useState("Touch"),
+  const [mode, modeSet] = useState(
+      () => localStorage.getItem("fw-answer-mode") || "Touch",
+    ),
     [success, win] = useState(0);
   const q = useMemo(() => {
     try {
@@ -86,7 +88,10 @@ export function Player({
           lesson,
           seed,
           mode,
-          modeSet,
+          modeSet: (v: string) => {
+            localStorage.setItem("fw-answer-mode", v);
+            modeSet(v);
+          },
           pass,
           finish,
           concept,

@@ -1,5 +1,25 @@
 import { type Kind, type Config } from "./exercises";
 import { scales, transpose } from "./theory";
+export type Block =
+  | { type: "explain"; title: string; text: string; why?: string }
+  | {
+      type: "exercise";
+      title: string;
+      kind: Kind;
+      prompt: string;
+      config: Partial<Config>;
+    }
+  | {
+      type: "diagram";
+      title: string;
+      notes: number[][];
+      mode?: "compare" | "degrees" | "inversion";
+      labels?: string[];
+    }
+  | { type: "listen"; title: string; notes: number[][]; prompt: string }
+  | { type: "guided"; title: string; prompt: string }
+  | { type: "apply"; title: string; prompt: string }
+  | { type: "checkpoint"; title: string; prompt: string; answer: string };
 export type Lesson = {
   id: string;
   title: string;
@@ -9,6 +29,7 @@ export type Lesson = {
   kind: Kind;
   example: number[][];
   config: Partial<Config>;
+  blocks: Block[];
 };
 function l(
   id: string,
@@ -32,6 +53,41 @@ function l(
         ? (notes as number[]).map((n) => [n])
         : (notes as number[][]),
     config: { ...config, assessment: id },
+    blocks: [
+      { type: "explain", title: "Hear the idea", text, why: goal },
+      {
+        type: "diagram",
+        title: "See it on the neck",
+        notes:
+          typeof notes[0] === "number"
+            ? (notes as number[]).map((n) => [n])
+            : (notes as number[][]),
+        mode: "compare",
+      },
+      {
+        type: "listen",
+        title: "Listen for the change",
+        notes:
+          typeof notes[0] === "number"
+            ? (notes as number[]).map((n) => [n])
+            : (notes as number[][]),
+        prompt: "Sing the root, then name the note or voice that moves.",
+      },
+      { type: "guided", title: "Try it on guitar", prompt: task },
+      {
+        type: "exercise",
+        title: "Check your recall",
+        kind,
+        prompt: task,
+        config: { ...config, random: true },
+      },
+      {
+        type: "apply",
+        title: "Make it musical",
+        prompt:
+          "Move this idea to another key and finish with a two-bar phrase.",
+      },
+    ],
   };
 }
 export const courses = [
@@ -41,23 +97,23 @@ export const courses = [
     lessons: [
       l(
         "open",
-        "Open strings & anchors",
-        "Name the six open strings from either direction.",
-        "In standard tuning, the open strings sound E2 A2 D3 G3 B3 E4 from bass to treble. The two Es share a name because the thinner one vibrates four times as fast, spanning two octaves. Treat each open pitch as fret zero. At fret twelve the vibrating length halves, so the frequency doubles and the letter returns.",
-        "Play strings 6, 1, 5, 2, 4, 3. Say each name before plucking. Repeat at fret twelve and check the octave by ear.",
+        "Open strings as landmarks",
+        "Use open strings to find notes horizontally and vertically.",
+        "The six open strings are E A D G B E from low to high. Each fret raises a pitch by one semitone. Most adjacent strings are five semitones apart, while G to B is four. These fixed anchors let you locate a pitch in two ways. For example, open A and E-string fret five are the same A, even though their timbre differs. A pitch repeats at fret twelve one octave above its open string. Learn the sound and position together so the neck becomes a connected map.",
+        "Pluck open A, then E-string fret five. Listen for the same pitch and compare the attack. Find D on the A string, then find its octave on G. Name the string before you move your hand. Repeat beginning from D and G, not just E and A.",
         "Name the note",
         [40, 45, 50, 55, 59, 64],
-        { hi: 0 },
+        { hi: 0,random:true },
       ),
       l(
         "naturals",
-        "Natural notes on one string",
-        "Find the naturals without counting from zero.",
-        "One fret raises pitch by a semitone. Most adjacent natural letters are two frets apart, but E–F and B–C are neighbors. On the A string that puts B at two, C at three and D at five. Memorize those anchors and approach a target from the nearer side.",
-        "Climb A to A using only naturals. Descend in skips, A F D B, then fill the skipped notes. Move the exercise to string four.",
+        "Natural note landmarks and semitone gaps",
+        "Predict note locations from letter names.",
+        "Across one string, natural letters rise by two frets except E to F and B to C, which rise by one. On A, B is fret two, C fret three, and D fret five. A sharp or flat occupies the fret between two naturals, except where the naturals are already adjacent. This pattern is more useful than counting every fret from the open string.",
+        "On the A string, say and play A, C, E, F, A. Then start on D and find F, G, B. Cover the fretboard, say the target first and land without sliding. Move to the D string and use the same letter relationships, beginning at D.",
         "Locate a note",
         [45, 47, 48, 50, 52, 53, 55, 57],
-        { strings: "5" },
+        { strings: "5",lo:0,hi:12,random:true },
       ),
       l(
         "accidentals",
@@ -67,44 +123,45 @@ export const courses = [
         "Play C–C♯–D on string two, then D–D♭–C. Name every pitch aloud. Repeat from G and listen for the equal steps.",
         "Find all",
         [60, 61, 62, 62, 61, 60],
-        { root: 1 },
+        { root: 1,lo:0,hi:12,random:true },
       ),
       l(
         "seam",
         "The G to B crossing",
         "Predict how a shape changes across strings.",
         "Moving one string toward the treble at the same fret normally adds five semitones. G to B adds only four. Any note moved across that boundary needs one extra fret toward the bridge to preserve the same interval.",
-        "Compare low E fret five with open A. Repeat each pair through the neck. Stop at G and find the unison before looking.",
+        "Compare adjacent-string pitches at the same fret. E→A, A→D and D→G each rise five semitones, while G→B rises four. To preserve a perfect fourth across an ordinary crossing, move one fret lower on the next string. Across G→B, the strings already differ by four semitones, so use the same fret. This is the reason familiar shapes shift at only one boundary.",
+        "At frets 3, 5 and 8, play a note on G and the note one string higher on B at the same fret. Hear the perfect third. Then compare a note on D with G at the same fret and add one fret on G to make a perfect fourth. Predict first, play second. Repeat in reverse direction.",
         "String gap",
-        [45, 45, 50, 50, 55, 55, 59, 59, 64, 64],
+        [50, 52, 55, 57, 59, 62, 64, 67, 69, 71],
       ),
       l(
         "unison",
         "Same pitch, different color",
         "Locate unisons on adjacent and distant strings.",
-        "The same frequency can come from different combinations of string thickness and vibrating length. A fretted B3 on G and open B share pitch but attack and sustain differ. Use this redundancy to keep a melody near its bass.",
-        "Play B3 on strings two, three and four. Sustain open B over the other versions and listen for beats caused by tuning differences.",
+        "The same MIDI pitch can be played in multiple places. For example B3 is open on string 2, fret 4 on string 3 and fret 9 on string 4. These positions are pitch-equivalent but their timbre, sustain and available neighboring notes differ. The G-to-B crossing changes the usual shape by one fret. Equivalent positions let a melody stay close to a chord voicing, use an open string, or avoid an awkward shift.",
+        "Play B3 at all three positions. Sustain each against the open B string and listen for tuning beats. Then play G3 at string 3 fret 0 and string 4 fret 5. Choose the position that makes a short G–A–B melody easiest to phrase, and explain why.",
         "Same pitch",
-        [59, 59, 59, 60, 62, 59],
+        [59, 59, 59, 55, 57, 59],
       ),
       l(
         "octaves",
         "Octave geometry",
         "Project a melody into a higher register.",
-        "Two normal crossings give ten semitones. Add two frets for twelve. If the path crosses the B string the crossings give nine, so add three frets. These offsets depend on tuning, while the octave always spans twelve.",
-        "Start on low E fret three. Find its octave on D and the next on high E. Slide all three anchors up two frets.",
+        "An octave is always twelve semitones, but its fretboard shape depends on which strings it crosses. From a low E or A string, the common octave is two strings higher and two frets forward. From D to B, or when the route crosses the G-to-B tuning seam, the shape needs three frets. On one string the octave is twelve frets higher. Check each shape by matching the pitch class and hearing the doubled frequency.",
+        "Find G2 at E-string fret 3. Locate G3 on D-string fret 5 and G4 on high E fret 3. Then begin on G-string fret 0 and find its octave on B-string fret 3. Play each pair together, then move both notes up two frets without changing the interval.",
         "Octaves",
-        [43, 55, 67, 45, 57, 69],
+        [43, 55, 67, 55, 59, 57, 69],
       ),
       l(
         "map",
         "Across the whole neck",
         "Recall a pitch class in several registers.",
-        "A note repeats every twelve frets on each string. Join those horizontal repeats to diagonal octave pairs and same-pitch crossings. This gives independent checks if a familiar landmark disappears above the twelfth fret.",
-        "Choose a note. Find it on strings 6, 4, 2, 5, 3, 1, then repeat above fret twelve. Time a second pass without sacrificing accuracy.",
+        "The neck is a grid of semitone steps. Each string advances chromatically by fret, open-string pitches anchor the vertical direction, and fret twelve reproduces each open-string pitch class an octave higher. Across most adjacent strings, a pitch can be mapped by adding five semitones at the same fret; across G to B add four. Combine these rules to reach unfamiliar pitches, then confirm by octave or unison. Open strings and frets above twelve are part of the same map.",
+        "Choose C, F or G. Find it on strings 6 through 1 below fret 12, naming the nearest open-string anchor and fret distance. Continue to fret 12–17, then choose one note and find a second playable location. Finish by creating a two-string melody in that pitch class without using the same string twice.",
         "Find all",
-        [48, 60, 72],
-        { hi: 24, random: true },
+        [48, 53, 55, 60, 65, 67, 72],
+        { hi: 24, random: true,strings:"All" },
       ),
     ],
   },
@@ -114,10 +171,10 @@ export const courses = [
     lessons: [
       l(
         "steps",
-        "Steps & interval names",
-        "Count both letters and semitones.",
-        "A whole tone is two semitones. Count letters inclusively for interval number, then measure frets for quality. C–E and C–E♭ are both thirds, at four and three semitones. Fourths and fifths use perfect as their neutral quality.",
-        "Play C D E, then C D E♭. Hold the root while swapping thirds. Sing each upper pitch before picking it.",
+        "Intervals as measured relationships",
+        "Separate interval number from interval quality.",
+        "An interval names the distance between two notes. Count letter names inclusively for its number, then count semitones for quality. C to E is a third spanning four semitones. C to E♭ is also a third, spanning three. The first is major and the second minor. This distinction explains why a fret distance alone cannot spell an interval correctly. On guitar, a root held on one string gives a clear reference while the upper voice changes.",
+        "Hold C at fret 3 on the A string. Play E at fret 2 on the D string, then E♭ at fret 1. Sing each upper pitch before playing it. Repeat from G on the low E string, first with B, then B♭. Say both the interval number and quality.",
         "Measure interval",
         [48, 50, 52, 48, 50, 51],
         { interval: 3 },
@@ -234,10 +291,10 @@ export const courses = [
     lessons: [
       l(
         "thirds",
-        "Stacking thirds",
-        "Construct major and minor from a common skeleton.",
-        "A root and perfect fifth form a frame. A major third below a minor third fills it with major quality. Reversing the stack moves only the middle pitch and gives minor.",
-        "Keep C and G ringing while alternating E and E♭. Find the same three voices on strings four through two.",
+        "Build a triad from root, third and fifth",
+        "Change chord quality by moving one voice.",
+        "A triad combines a root, a third and a fifth. A major triad uses intervals 0, 4 and 7 semitones. A minor triad uses 0, 3 and 7. The root and fifth stay fixed while the third moves by one fret. This is why the third carries much of the major or minor character. On strings 5, 4 and 3, C major can be played as C3, E2, G0; lower E to E♭ one fret and the sound becomes minor.",
+        "Play C and G together, then add E on the D string. Lower only E by one fret and listen to the change. Find the same C major and C minor on strings 4–3–2. Name each chord tone before playing it, then create a two-beat rhythm alternating the qualities.",
         "Build triad",
         [
           [48, 52, 55],
@@ -482,6 +539,17 @@ export const courses = [
     title: "Modes",
     intro: "Build modal color around a tonal center.",
     lessons: [
+      l(
+        "dorian",
+        "Dorian: minor with a raised sixth",
+        "Hear the natural sixth pull against a minor tonic.",
+        "A natural-minor scale has a flat sixth. Dorian raises only that degree, so its formula is 1 2 ♭3 4 5 6 ♭7. The raised sixth makes a major IV triad available while the tonic remains minor. Over D, compare B♭ in natural minor with B natural in Dorian. The note is useful when it resolves to A or rests over G major.",
+        "Play D natural minor then D Dorian against the same D drone. Locate B♭ on fret 6 and B natural on fret 7 of the low E string. Sing the raised sixth. Play Dm–G and compare Dm–Gm. Improvise a two-bar phrase ending on D. Repeat in A Dorian and name the raised sixth F♯.",
+        "Build scale",
+        [50, 52, 53, 55, 57, 58, 60, 62, 62, 64, 65, 67, 69, 71, 72, 74],
+        { root: 2, scale: "Dorian", random: true },
+      ),
+
       l(
         "center",
         "Center before collection",

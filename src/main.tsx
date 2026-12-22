@@ -19,7 +19,7 @@ import {
   Ear as EarIcon,
   Guitar as GuitarIcon,
 } from "lucide-react";
-import { courses } from "./curriculum";
+import { courses, type Block } from "./curriculum";
 import { Art, Guitar, colors } from "./art";
 import { Player, type Run } from "./player";
 import { Board } from "./board";
@@ -97,6 +97,18 @@ function App() {
     if (callback) go(5);
   }, [callback]);
   const [sound, setSound] = useState<number[]>([]);
+  const [checkpoint,setCheckpoint]=useState(false);
+  const [auto, autoSet] = useState(
+    () => localStorage.getItem("fw-handsfree") === "1",
+  );
+  const [step, setStep] = useState(0),
+    [key, setKey] = useState(0),
+    [shown, setShown] = useState(false);
+  useEffect(() => {
+    setStep(0);
+    setKey(0);
+    setShown(false);
+  }, [ci, li]);
   const positions = board(t, 0, s.frets);
   const mapped = (a: number[]) => {
     const used = new Set<number>();
@@ -336,75 +348,231 @@ function App() {
         ) : (
           <>
             <Back go={() => lesson(-1)} title={c.title} />
+            <div className="lesson-progress">
+              <span>
+                LESSON {num(li)} · {l.blocks.length} STEPS
+              </span>
+              <progress max={l.blocks.length} value={step + 1} />
+            </div>
             <h1>{l.title}</h1>
-            <div className="panel">
-              <div className="eyebrow">
-                Lesson {num(li)} / {num(c.lessons.length - 1)}
-              </div>
-              <h2>{l.goal}</h2>
-              <p>{l.text}</p>
-              <div className="row">
-                <Listen seq={l.example} highlight={setSound} />
-                {l.example.map((a, i) => (
+            <section className="lesson-step panel" aria-live="polite">
+              <small>
+                STEP {step + 1} OF {l.blocks.length}
+              </small>
+              <h2>{l.blocks[step].title}</h2><button className="bare" onClick={()=>start({lesson:l.id,kind:l.kind,c:{...defaults,...l.config,hi:Math.min(s.frets,l.config?.hi??12)}})}>Start exercise</button>
+              {l.blocks[step].type === "explain" && (
+                <>
+                  <p>{l.blocks[step].text}</p>
+                  <p>
+                    <b>Why it matters</b> · {l.blocks[step].why}
+                  </p>
+                </>
+              )}
+              {l.blocks[step].type === "diagram" && (
+                <>
+                  <p>
+                    Change the key and compare the notes. Play a note to hear
+                    its register and see where it sits on your neck.
+                  </p>
+                  <div className="row">
+                    <label>
+                      Key
+                      <select
+                        value={key}
+                        onChange={(e) => setKey(+e.target.value)}
+                      >
+                        {Array.from({ length: 12 }, (_, i) => (
+                          <option value={i} key={i}>
+                            {note(48 + i)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button onClick={() => setSound([])}>Show all</button>
+                  </div>
+                  <Board
+                    t={t}
+                    hi={s.frets}
+                    selected={
+                      sound.length
+                        ? mapped(sound)
+                        : l.blocks[step].notes
+                            .flatMap((row) =>
+                              row.map(
+                                (n) =>
+                                  ((n + key) % 12) + Math.floor(n / 12) * 12,
+                              ),
+                            )
+                            .flatMap((row)=>row).map((n)=>mapped([n])[0]).filter(Boolean)
+                    }
+                    only
+                  />
+                  <div className="row">
+                    {l.blocks[step].notes.slice(0, 8).map((row, i) => {
+                      const a = row.map(
+                        (n) => ((n + key) % 12) + Math.floor(n / 12) * 12,
+                      );
+                      return (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            play([a]);
+                            setSound(a);
+                          }}
+                        >
+                          {a.map((n) => note(n, true)).join(" · ")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              {l.blocks[step].type === "listen" && (
+                <>
+                  <p>{l.blocks[step].prompt}</p>
+                  <div className="row">
+                    {l.blocks[step].notes.slice(0, 8).map((row, i) => (
+                      <button
+                        key={i}
+                        onClick={() => {
+                          setSound(row);
+                          play([row]);
+                        }}
+                      >
+                        Listen {i + 1}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => {
+                        setSound([]);
+                        play((l.blocks[step] as Extract<Block,{type:"listen"}>).notes);
+                      }}
+                    >
+                      Play phrase
+                    </button>
+                  </div>
+                  <Board
+                    t={t}
+                    hi={s.frets}
+                    selected={sound.length ? mapped(sound) : []}
+                    only
+                  />
+                </>
+              )}
+              {(l.blocks[step].type === "guided" ||
+                l.blocks[step].type === "apply" || checkpoint) && (
+                <>
+                  <p>{(l.blocks[step] as Extract<Block,{type:"guided"|"apply"}>).prompt}</p>
+                  <Listen seq={l.example} highlight={setSound} />
+                  <Board
+                    t={t}
+                    hi={s.frets}
+                    selected={
+                      sound.length ? mapped(sound) : l.example.flatMap((row)=>row).map((n)=>mapped([n])[0]).filter(Boolean)
+                    }
+                    only
+                  />
+                  <button onClick={()=>start({lesson:l.id,kind:l.kind,c:{...defaults,...l.config,hi:Math.min(s.frets,l.config?.hi??12)}})}>Start exercise</button>
                   <button
-                    key={i}
-                    aria-pressed={a === sound}
+                    className="primary"
+                    onClick={() =>
+                      start({
+                        lesson: l.id,
+                        kind: l.kind,
+                        c: {
+                          ...defaults,
+                          ...l.config,
+                          root: key,
+                          hi: Math.min(s.frets, l.config?.hi ?? 12),
+                        },
+                      })
+                    }
+                  >
+                    Practice on guitar
+                  </button>
+                </>
+              )}
+              {l.blocks[step].type === "exercise" && (
+                <>
+                  <p>
+                    {l.blocks[step].prompt ?? "Find the answer on your guitar."}
+                  </p>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      start({
+                        lesson: l.id,
+                        kind: (l.blocks[step] as Extract<Block,{type:"exercise"}>).kind,
+                        c: {
+                          ...defaults,
+                          ...l.config,
+                          ...(l.blocks[step] as Extract<Block,{type:"exercise"}>).config,
+                          hi: Math.min(s.frets, l.config?.hi ?? 12),
+                        },
+                      })
+                    }
+                  >
+                    Start this checkpoint
+                  </button>
+                  <button
+                    aria-pressed={auto}
                     onClick={() => {
-                      play([a]);
-                      setSound(a);
+                      autoSet(!auto);
+                      localStorage.setItem("fw-handsfree", auto ? "0" : "1");
                     }}
                   >
-                    {a.map((m) => note(m, true)).join(" ")}
+                    Hands-free progression {auto ? "on" : "off"}
                   </button>
-                ))}
-              </div>
-              <Board
-                t={t}
-                hi={s.frets}
-                selected={
-                  sound.length ? mapped(sound) : l.example.flatMap(mapped)
-                }
-                only
-              />
-              <div className="row">
+                </>
+              )}
+              {l.blocks[step].type === "checkpoint" && (
+                <>
+                  <p>{l.blocks[step].prompt}</p>
+                  <button onClick={() => setShown(true)}>Reveal</button>
+                  {shown && <p>{l.blocks[step].answer}</p>}
+                </>
+              )}
+              <div className="between lesson-nav">
                 <button
-                  onClick={() =>
-                    go(7, [0, 2, 3, 6, 9, 7, 13, 10, 5, 8, 12, 15][ci])
-                  }
+                  disabled={!step}
+                  onClick={() => {
+                    setStep(step - 1);
+                    setSound([]);
+                  }}
                 >
-                  Train this by ear
+                  Previous
                 </button>
-                <button
-                  onClick={() =>
-                    go(6, [0, 1, 2, 5, 3, 4, 5, 3, 2, 11, 4, 11][ci])
-                  }
-                >
-                  Related technique
-                </button>
-              </div>
-              <h3>On your guitar</h3>
-              <p>{l.task}</p>
-              <div className="row">
                 <button
                   className="primary"
-                  onClick={() =>
-                    start({
-                      lesson: l.id,
-                      kind: l.kind,
-                      c: {
-                        ...defaults,
-                        ...l.config,
-                        hi: Math.min(s.frets, l.config?.hi ?? 12),
-                      },
-                    })
-                  }
+                  onClick={() => {
+                    setSound([]);
+                    setShown(false);
+                    if (step + 1 < l.blocks.length) setStep(step + 1);
+                    else if (li + 1 < c.lessons.length) {
+                      lesson(li + 1);
+                      setStep(0);
+                    } else lesson(-1);
+                  }}
                 >
-                  Start exercise <ArrowRight size={17} />
+                  {step + 1 === l.blocks.length ? "Finish lesson" : "Continue"}
                 </button>
-                <small>
-                  Answer three without hints to complete the lesson.
-                </small>
               </div>
+            </section>
+            <div className="row">
+              <button
+                onClick={() =>
+                  go(7, [0, 2, 3, 6, 9, 7, 13, 10, 5, 8, 12, 15][ci])
+                }
+              >
+                Train this by ear
+              </button>
+              <button
+                onClick={() =>
+                  go(6, [0, 1, 2, 5, 3, 4, 5, 3, 2, 11, 4, 11][ci])
+                }
+              >
+                Related technique
+              </button>
             </div>
           </>
         )}
